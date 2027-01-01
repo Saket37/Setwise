@@ -256,6 +256,46 @@ class ActiveWorkoutViewModelTest {
     }
 
     @Test
+    fun `a ticked-off set being edited never loses its reps`() = runTest(dispatcher) {
+        repository.session.value = session(bench(sets = listOf(set(1, 60.0, 5, done = true), set(2))))
+        val vm = viewModel(editingFinished = true)
+
+        vm.onAction(ActiveWorkoutAction.OnSetValuesChange(setId = 1, weight = "62.5", reps = ""))
+        vm.onAction(ActiveWorkoutAction.OnSetValuesChange(setId = 1, weight = "62.5", reps = "0"))
+        vm.onAction(ActiveWorkoutAction.OnSetValuesChange(setId = 1, weight = "62.5", reps = "6"))
+        // An open set's reps can be emptied: it isn't logged yet.
+        vm.onAction(ActiveWorkoutAction.OnSetValuesChange(setId = 2, weight = "62.5", reps = ""))
+
+        assertEquals(
+            listOf(Values(1, 62.5, 5, null), Values(1, 62.5, 5, null), Values(1, 62.5, 6, null), Values(2, 62.5, null, null)),
+            repository.valueUpdates,
+        )
+    }
+
+    @Test
+    fun `a ticked-off set being edited can have no weight, or 0`() = runTest(dispatcher) {
+        repository.session.value = session(bench(sets = listOf(set(1, 60.0, 5, done = true))))
+        val vm = viewModel(editingFinished = true)
+
+        // The row sends the logged weight for an emptied field, so none here means none was logged.
+        vm.onAction(ActiveWorkoutAction.OnSetValuesChange(setId = 1, weight = "", reps = "5"))
+        vm.onAction(ActiveWorkoutAction.OnSetValuesChange(setId = 1, weight = "0", reps = "5"))
+
+        assertEquals(listOf(Values(1, null, 5, null), Values(1, 0.0, 5, null)), repository.valueUpdates)
+    }
+
+    @Test
+    fun `a ticked-off timed set being edited keeps its seconds`() = runTest(dispatcher) {
+        val done = set(30).copy(durationSec = 45, isCompleted = true)
+        repository.session.value = session(plank().copy(sets = listOf(done)))
+        val vm = viewModel(editingFinished = true)
+
+        vm.onAction(ActiveWorkoutAction.OnSetValuesChange(setId = 30, weight = "", reps = ""))
+
+        assertEquals(listOf(Values(30, null, null, 45)), repository.valueUpdates)
+    }
+
+    @Test
     fun `saving edits tidies the workout and goes back, asking first about open sets`() = runTest(dispatcher) {
         repository.session.value = repository.session.value!!.copy(endedAt = Instant.parse("2026-10-03T19:00:00Z"))
         val vm = viewModel(editingFinished = true)

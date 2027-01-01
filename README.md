@@ -101,6 +101,7 @@ CI also runs the instrumented tests on an API 34 emulator, plus CodeQL and a dep
 ### Development notes
 
 - **Sample data.** Debug builds fill an empty database with sample templates and workouts (`data/dev/DevDataSeeder.kt`). To see the first-run screens instead, set `DevDataSeeder.ENABLED = false` and clear the app's data.
+- **Tests.** Cover what can go wrong, not only the normal path: empty, zero and invalid input, undo, failed writes, process death, and the edges of each rule. A bug fix comes with a test that fails without it. When a value goes from a field through the ViewModel to the database, test the whole way, as `EditFinishedWorkoutFlowTest` does.
 - **Database changes.** The schema is at version 3, and installs carry real data. Every schema change bumps the version and ships a migration (an `AutoMigration` where possible) with a test in `MigrationTest`. Never edit an exported `app/schemas/.../N.json`.
 - **Exercise library.** Exercises are seeded from `app/src/main/assets/exercises.json`. When you add or rename exercises, **bump its `version`** so existing installs pick up the change. Renames are applied in place, so history is kept.
 - **Checking the AI on a device.** A debug build runs its AI checks and logs the results: `adb shell am start -S -n dev.saketanand.setwise/.MainActivity --ez ai_check true`, then read them with `adb logcat --pid=$(adb shell pidof dev.saketanand.setwise)`. Add `--es ai_check_only <part>` (for example `ask` or `speech`) to run one part.

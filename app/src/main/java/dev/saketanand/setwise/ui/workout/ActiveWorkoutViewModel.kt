@@ -243,8 +243,11 @@ class ActiveWorkoutViewModel(
     // Sets
 
     private fun saveValues(setId: Long, weight: String, reps: String) {
-        val kind = findSet(setId)?.first?.kind ?: return
-        write { workoutRepository.updateSetValues(setId, kind, parseWeight(weight), parseAmount(reps)) }
+        val (exercise, set) = findSet(setId) ?: return
+        // The row sends what was logged for a field it can't use. Whatever arrives, a ticked-off set
+        // (editing a finished workout) always has reps; its weight is optional (#202).
+        val amount = if (set.isCompleted) loggedAmount(reps, set.reps) ?: parseAmount(set.reps) else parseAmount(reps)
+        write { workoutRepository.updateSetValues(setId, exercise.kind, parseWeight(weight), amount) }
     }
 
     private fun toggleDone(setId: Long, weight: String, reps: String) {

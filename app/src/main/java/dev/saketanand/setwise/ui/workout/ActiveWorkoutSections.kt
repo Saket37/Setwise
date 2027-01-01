@@ -61,6 +61,7 @@ import dev.saketanand.setwise.ui.designsystem.preview.SetwisePreview
 import dev.saketanand.setwise.ui.designsystem.theme.numberMedium
 import dev.saketanand.setwise.ui.designsystem.theme.pr
 import dev.saketanand.setwise.ui.exercises.hint
+import dev.saketanand.setwise.util.parseWeight
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.drop
 
@@ -312,20 +313,31 @@ fun SetRow(
 }
 
 /**
- * The two fields of an open set. Their text lives here (TextFieldState), not in the ViewModel,
- * so typing is never interrupted; every change is sent on and saved.
+ * The two fields of an open set, or of a ticked-off one while editing a finished workout. Their
+ * text lives here (TextFieldState), not in the ViewModel, so typing is never interrupted; every
+ * change is sent on and saved.
+ *
+ * In a ticked-off set, a field without a usable value (empty, "." or 0 reps) means what was
+ * logged, shown as its placeholder (#202): it can't lose its reps, and "12" emptied by way of "1"
+ * isn't saved as 1. This is decided here because only the row still knows what was logged; the
+ * saved values follow every keystroke. A bodyweight set's extra weight can be cleared.
  */
 @Composable
 private fun RowScope.OpenSetFields(set: SetUi, kind: SetKind, onAction: (ActiveWorkoutAction) -> Unit) {
-    // Created from the saved values when the row opens; after that the field owns the text.
-    val weight = remember(set.id) { TextFieldState(set.weight) }
-    val reps = remember(set.id) { TextFieldState(set.reps) }
+    // Created from the saved values when the row opens, and again when it's ticked off (that logs
+    // the hints for empty fields) or re-opened; after that the field owns the text.
+    val weight = remember(set.id, set.isCompleted) { TextFieldState(set.weight) }
+    val reps = remember(set.id, set.isCompleted) { TextFieldState(set.reps) }
+    val logged = remember(set.id, set.isCompleted) { if (set.isCompleted) set.loggedValues(kind) else null }
     // The effect outlives recompositions; always call the latest onAction.
     val currentOnAction by rememberUpdatedState(onAction)
-    LaunchedEffect(set.id) {
+    LaunchedEffect(weight, reps) {
         snapshotFlow { weight.text.toString() to reps.text.toString() }
             .drop(1) // the initial values are already saved
-            .collect { (w, r) -> currentOnAction(ActiveWorkoutAction.OnSetValuesChange(set.id, w, r)) }
+            .collect { (w, r) ->
+                val saved = logged?.typedOr(w, r) ?: LoggedValues(w, r)
+                currentOnAction(ActiveWorkoutAction.OnSetValuesChange(set.id, saved.weight, saved.reps))
+            }
     }
     val focusManager = LocalFocusManager.current
 
@@ -335,7 +347,7 @@ private fun RowScope.OpenSetFields(set: SetUi, kind: SetKind, onAction: (ActiveW
         SetwiseNumberField(
             state = weight,
             contentDescription = stringResource(R.string.a11y_set_weight, set.number),
-            placeholder = set.weightHint,
+            placeholder = logged?.weight ?: set.weightHint,
             kind = NumberKind.Decimal,
             modifier = Modifier.width(SetColumns.Weight),
         )
@@ -346,7 +358,7 @@ private fun RowScope.OpenSetFields(set: SetUi, kind: SetKind, onAction: (ActiveW
             if (kind == SetKind.Duration) R.string.a11y_set_seconds else R.string.a11y_set_reps,
             set.number,
         ),
-        placeholder = set.repsHint,
+        placeholder = logged?.reps ?: set.repsHint,
         imeAction = ImeAction.Done,
         onKeyboardAction = { focusManager.clearFocus() },
         modifier = Modifier.width(SetColumns.Reps),
@@ -365,6 +377,17 @@ private fun RowScope.OpenSetFields(set: SetUi, kind: SetKind, onAction: (ActiveW
         )
     }
 }
+
+/** What a ticked-off set was logged with, as field text. */
+private data class LoggedValues(val weight: String, val reps: String) {
+    /** The typed values, with these in place of any that can't be used. */
+    fun typedOr(typedWeight: String, typedReps: String) = LoggedValues(
+        weight = typedWeight.takeIf { parseWeight(it) != null } ?: weight,
+        reps = typedReps.takeIf { loggedAmount(it, hint = "") != null } ?: reps,
+    )
+}
+
+private fun SetUi.loggedValues(kind: SetKind) = LoggedValues(weight = if (kind == SetKind.Bodyweight) "" else weight, reps = reps)
 
 /** The ✓ column: the 36dp button centred in its 48dp touch-target column, same in every row. */
 @Composable
