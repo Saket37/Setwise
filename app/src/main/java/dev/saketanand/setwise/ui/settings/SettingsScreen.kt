@@ -47,6 +47,7 @@ import dev.saketanand.setwise.util.toWeightInput
 import dev.saketanand.setwise.util.toWeightLabel
 import java.text.NumberFormat
 import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.format.TextStyle
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.collections.immutable.ImmutableSet
@@ -68,12 +69,17 @@ fun SettingsScreenRoot(
     }
     val openBody = dropUnlessResumed(block = onOpenBody)
     val openImport = dropUnlessResumed(block = onOpenImport)
+    val filePickers = rememberBackupFilePickers(today = LocalDate::now, onAction = viewModel::onAction)
+    val saveBackup = dropUnlessResumed { if (!uiState.backup.isBusy) filePickers.chooseWhereToSave() }
+    val restoreBackup = dropUnlessResumed { if (!uiState.backup.isBusy) filePickers.chooseBackup() }
     SettingsScreen(
         uiState = uiState,
         onAction = { action ->
             when (action) {
                 SettingsAction.OnBodyCompositionClick -> openBody()
                 SettingsAction.OnImportClick -> openImport()
+                SettingsAction.OnExportBackupClick -> saveBackup()
+                SettingsAction.OnRestoreBackupClick -> restoreBackup()
                 else -> viewModel.onAction(action)
             }
         },
@@ -197,14 +203,15 @@ fun SettingsScreen(
                 value = "",
                 supporting = stringResource(R.string.import_settings_detail),
                 onClick = { onAction(SettingsAction.OnImportClick) },
-                showDivider = false,
             )
+            BackupRows(backup = uiState.backup, onAction = onAction)
         }
         SetwiseSettingsGroup(title = stringResource(R.string.settings_ai)) {
             AiRow(ai = uiState.ai, onDownload = { onAction(SettingsAction.OnDownloadModelClick) })
         }
     }
 
+    BackupDialogs(backup = uiState.backup, onAction = onAction)
     when (val editor = uiState.editor) {
         is SettingsEditor.BodyWeight -> SetwiseBodyWeightDialog(
             current = uiState.bodyWeightKg,

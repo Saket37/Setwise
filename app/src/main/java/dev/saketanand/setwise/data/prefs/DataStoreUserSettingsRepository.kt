@@ -1,6 +1,7 @@
 package dev.saketanand.setwise.data.prefs
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
@@ -120,6 +121,31 @@ class DataStoreUserSettingsRepository(
 
     override suspend fun setWorkoutNotification(on: Boolean) {
         dataStore.edit { it[WORKOUT_NOTIFICATION] = on }
+    }
+
+    override suspend fun restore(settings: UserSettings) {
+        dataStore.edit { prefs ->
+            prefs.setOrRemove(NAME, settings.name?.trim()?.take(MAX_NAME)?.takeIf { it.isNotEmpty() })
+            prefs.setOrRemove(BIRTH_YEAR, settings.birthYear?.toLong())
+            prefs.setOrRemove(SEX, settings.sex?.name)
+            prefs.setOrRemove(HEIGHT_CM, settings.heightCm?.takeIf { it in BodyRules.HEIGHT_CM })
+            prefs.setOrRemove(BODY_WEIGHT_KG, settings.bodyWeightKg?.takeIf { it in UserSettings.BODY_WEIGHT_RANGE_KG })
+            prefs[TRAINING_DAYS] = settings.trainingDays.mapTo(HashSet()) { it.name }
+            prefs[NO_FIXED_TRAINING_DAYS] = settings.noFixedTrainingDays && settings.trainingDays.isEmpty()
+            prefs[ASK_ABOUT_UNLOGGED_DAYS] = settings.askAboutUnloggedDays
+            prefs.setOrRemove(REST_SEC, settings.restSecOverride?.takeIf { it > 0 }?.toLong())
+            prefs[REST_SOUND] = settings.restSound
+            prefs[REST_VIBRATE] = settings.restVibrate
+            prefs[WORKOUT_NOTIFICATION] = settings.workoutNotification
+            prefs[ONBOARDING_DONE] = true
+            prefs.remove(WEEKLY_RECAP_WEEK)
+            prefs.remove(WEEKLY_RECAP_TEXT)
+            prefs.remove(WEEKLY_SUMMARY_DISMISSED)
+        }
+    }
+
+    private fun <T : Any> MutablePreferences.setOrRemove(key: Preferences.Key<T>, value: T?) {
+        if (value == null) remove(key) else set(key, value)
     }
 
     private companion object {

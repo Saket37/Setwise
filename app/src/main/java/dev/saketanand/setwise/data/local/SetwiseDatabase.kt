@@ -4,6 +4,7 @@ import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import dev.saketanand.setwise.data.local.dao.BackupDao
 import dev.saketanand.setwise.data.local.dao.BodyMeasurementDao
 import dev.saketanand.setwise.data.local.dao.DayMarkDao
 import dev.saketanand.setwise.data.local.dao.ExerciseDao
@@ -61,4 +62,6 @@ abstract class SetwiseDatabase : RoomDatabase() {
     abstract fun dayMarkDao(): DayMarkDao
 
     abstract fun bodyMeasurementDao(): BodyMeasurementDao
+
+    abstract fun backupDao(): BackupDao
 }
