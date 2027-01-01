@@ -1,0 +1,41 @@
+# Lives in .github/workflows/android-pr-review.yml; setup.sh in Saket37/android-pr-review adds it.
+# Needs the Claude GitHub app on the repo, and the secret CLAUDE_CODE_OAUTH_TOKEN
+# (from `claude setup-token`), or ANTHROPIC_API_KEY with the matching input below.
+name: Android PR review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# A new push replaces a review still running for the same pull request.
+concurrency:
+  group: android-pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+  id-token: write # lets the action sign in as the Claude GitHub app, which posts the review
+
+jobs:
+  review:
+    name: Android PR review
+    # Not drafts, not Dependabot, not forks (GitHub gives those runs no secrets).
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          plugin_marketplaces: https://github.com/Saket37/android-pr-review.git
+          plugins: android-pr-review@android-review
+          prompt: /android-pr-review:android-pr-review ${{ github.event.pull_request.html_url }} --comment
+          claude_args: --allowedTools "Bash(*pr.py* collect *),Bash(*pr.py* search *),Bash(*pr.py* files *),Bash(*pr.py* post *)"
