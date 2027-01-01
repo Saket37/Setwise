@@ -87,4 +87,28 @@ class DayCheckInTest {
         assertEquals(DayState.None, state(trained = day(29)))
         assertEquals(DayState.Unanswered, state(trained = day(28)))
     }
+
+    @Test
+    fun `with no fixed days, answering one day of a gap leaves the others marked`() {
+        // Trained Sat 26: Sun 27 – Fri 2 are quiet. Wed 30 answered splits them 3 and 2, both under 4.
+        val marks = mapOf(day(30) to DayStatus.Missed)
+        val states = (27..32).map { DayCheckIn.stateOf(day(it), saturday, setOf(day(26)), marks, TrainingPlan(noFixedDays = true), day(1)) }
+
+        assertEquals(List(3) { DayState.Unanswered } + DayState.Missed + List(2) { DayState.Unanswered }, states)
+    }
+
+    @Test
+    fun `an answer doesn't make a short gap long enough to mark`() {
+        // Trained Tue 29: Wed 30 – Fri 2 is 3 quiet days, answered or not. Today isn't one of them.
+        val marks = mapOf(day(31) to DayStatus.Rest)
+        fun state(d: LocalDate) = DayCheckIn.stateOf(d, saturday, setOf(day(29)), marks, TrainingPlan(noFixedDays = true), day(1))
+
+        assertEquals(listOf(DayState.None, DayState.Rest, DayState.None), listOf(day(30), day(31), day(32)).map(::state))
+    }
+
+    @Test
+    fun `answering every day of a gap but one still leaves that one marked`() {
+        val marks = listOf(27, 28, 29, 30, 31).associate { day(it) to DayStatus.Rest }
+        assertEquals(DayState.Unanswered, DayCheckIn.stateOf(day(32), saturday, setOf(day(26)), marks, TrainingPlan(noFixedDays = true), day(1)))
+    }
 }
