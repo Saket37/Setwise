@@ -273,6 +273,23 @@ class ActiveWorkoutViewModelTest {
     }
 
     @Test
+    fun `a ticked-off set being edited keeps its weight when none can be read`() = runTest(dispatcher) {
+        repository.session.value = session(bench(sets = listOf(set(1, 60.0, 5, done = true), set(2, 60.0, 5))))
+        val vm = viewModel(editingFinished = true)
+
+        vm.onAction(ActiveWorkoutAction.OnSetValuesChange(setId = 1, weight = ".", reps = "5"))
+        vm.onAction(ActiveWorkoutAction.OnSetValuesChange(setId = 1, weight = "", reps = "5"))
+        // 0 is a real answer (the movement without load), and an open set can be emptied.
+        vm.onAction(ActiveWorkoutAction.OnSetValuesChange(setId = 1, weight = "0", reps = "5"))
+        vm.onAction(ActiveWorkoutAction.OnSetValuesChange(setId = 2, weight = ".", reps = "5"))
+
+        assertEquals(
+            listOf(Values(1, 60.0, 5, null), Values(1, 60.0, 5, null), Values(1, 0.0, 5, null), Values(2, null, 5, null)),
+            repository.valueUpdates,
+        )
+    }
+
+    @Test
     fun `a ticked-off timed set being edited keeps its seconds`() = runTest(dispatcher) {
         val done = set(30).copy(durationSec = 45, isCompleted = true)
         repository.session.value = session(plank().copy(sets = listOf(done)))

@@ -81,6 +81,16 @@ class EditFinishedSetTest {
     }
 
     @Test
+    fun emptyingTheWeightOfATickedSetKeepsWhatWasLogged() {
+        show(SetUi(1, 1, previous = null, weight = "60", reps = "5", weightHint = "55", repsHint = "8", isCompleted = true, isPr = false))
+
+        weight().performTextClearance()
+        compose.waitForIdle()
+
+        assertEquals("60" to "5", saved.last())
+    }
+
+    @Test
     fun aBodyweightSetsExtraWeightCanBeCleared() {
         show(SetUi(1, 1, previous = null, weight = "5", reps = "10", weightHint = "5", repsHint = "10", isCompleted = true, isPr = false), SetKind.Bodyweight)
 

@@ -116,6 +116,19 @@ class EditFinishedWorkoutFlowTest {
         assertEquals(listOf(60.0 to 5), storedSets().map { it.weightKg to it.reps })
     }
 
+    @Test
+    fun savingWithOnlyADotForTheWeightKeepsTheLoggedWeight() {
+        open()
+        compose.onNodeWithContentDescription("Weight in kg, set 1").performTextReplacement("6")
+        until("6 saved") { storedSets().single().weightKg == 6.0 }
+        compose.onNodeWithContentDescription("Weight in kg, set 1").performTextReplacement("62.5")
+        until("62.5 saved and shown") { vm.state.value.exercises.single().sets.single().weight == "62.5" }
+        compose.onNodeWithContentDescription("Weight in kg, set 1").performTextReplacement(".")
+        save()
+
+        assertEquals(listOf(62.5 to 5), storedSets().map { it.weightKg to it.reps })
+    }
+
     private fun open() {
         val model = FakeOnDeviceModel()
         vm = ActiveWorkoutViewModel(
