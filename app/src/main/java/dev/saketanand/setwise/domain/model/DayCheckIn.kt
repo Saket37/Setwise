@@ -93,19 +93,21 @@ object DayCheckIn {
         firstWorkoutDate == null || day.isBefore(firstWorkoutDate) -> DayState.None
         plan.days.isNotEmpty() && day.dayOfWeek !in plan.days -> DayState.Rest
         // No fixed days: a quiet day is only a question as part of a long enough quiet stretch.
-        plan.noFixedDays && quietRunAround(day, today, trainedDays, marks, firstWorkoutDate) < NO_FIXED_DAYS_GAP -> DayState.None
+        plan.noFixedDays && quietDaysAround(day, today, trainedDays, firstWorkoutDate) < NO_FIXED_DAYS_GAP -> DayState.None
         else -> DayState.Unanswered
     }
 
-    /** How many unanswered days without a workout in a row (before today) [day] is part of. */
-    private fun quietRunAround(
+    /**
+     * How many days without a workout in a row (before today) [day] is part of. Answered days count
+     * too: answering one doesn't make the gap shorter, so the others stay marked (#204).
+     */
+    private fun quietDaysAround(
         day: LocalDate,
         today: LocalDate,
         trainedDays: Set<LocalDate>,
-        marks: Map<LocalDate, DayStatus>,
         firstWorkoutDate: LocalDate,
     ): Int {
-        fun quiet(d: LocalDate) = d.isBefore(today) && !d.isBefore(firstWorkoutDate) && d !in trainedDays && d !in marks
+        fun quiet(d: LocalDate) = d.isBefore(today) && !d.isBefore(firstWorkoutDate) && d !in trainedDays
         val before = generateSequence(day.minusDays(1)) { it.minusDays(1) }.takeWhile(::quiet).count()
         val after = generateSequence(day.plusDays(1)) { it.plusDays(1) }.takeWhile(::quiet).count()
         return before + 1 + after
