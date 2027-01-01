@@ -32,10 +32,27 @@ jobs:
         with:
           fetch-depth: 1
       - uses: anthropics/claude-code-action@v1
+        id: review
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           plugin_marketplaces: https://github.com/Saket37/android-pr-review.git
           plugins: android-pr-review@android-review
           prompt: /android-pr-review:android-pr-review ${{ github.event.pull_request.html_url }} --comment
-          claude_args: --allowedTools "Bash(*pr.py* collect *),Bash(*pr.py* search *),Bash(*pr.py* files *),Bash(*pr.py* post *)"
+          # The model matters: on pull requests with known bugs, Sonnet 5.5 (the default) missed some
+          # that Opus 5.6 found. Opus uses several times more of your plan; remove --model to go back.
+          claude_args: --model claude-opus-5-6 --allowedTools "Bash(*pr.py* collect *),Bash(*pr.py* search *),Bash(*pr.py* files *),Bash(*pr.py* post *)"
+      # A review that posts nothing must not pass. The action gives no output when it skips itself,
+      # which it does on a pull request that changes this file.
+      - name: Check that the risk analysis was posted
+        if: steps.review.outputs.execution_file != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEWS: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/reviews
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh api --paginate "$REVIEWS" --jq '.[].body' > reviews.txt
+          if ! grep -qF "reviewed $SHA" reviews.txt; then
+            echo "::error::The review ended without posting its risk analysis. Re-run this job."
+            exit 1
+          fi
