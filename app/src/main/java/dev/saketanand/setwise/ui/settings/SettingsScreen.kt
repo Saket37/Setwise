@@ -24,6 +24,7 @@ import dev.saketanand.setwise.R
 import dev.saketanand.setwise.domain.ai.DownloadFailure
 import dev.saketanand.setwise.domain.ai.DownloadState
 import dev.saketanand.setwise.domain.ai.ModelAvailability
+import dev.saketanand.setwise.domain.model.DayCheckIn
 import dev.saketanand.setwise.domain.model.Sex
 import dev.saketanand.setwise.domain.model.UserSettings
 import dev.saketanand.setwise.ui.currentLocale
@@ -145,12 +146,16 @@ fun SettingsScreen(
         SetwiseSettingsGroup(title = stringResource(R.string.settings_training)) {
             SetwiseSettingsRow(
                 label = stringResource(R.string.training_days),
-                value = trainingDaysLabel(uiState.trainingDays),
+                value = trainingDaysLabel(uiState.trainingDays, uiState.noFixedTrainingDays),
                 onClick = { onAction(SettingsAction.OnTrainingDaysClick) },
             )
             SetwiseSwitchRow(
                 label = stringResource(R.string.ask_about_unlogged_days),
-                supporting = stringResource(R.string.ask_about_unlogged_days_detail),
+                supporting = if (uiState.noFixedTrainingDays) {
+                    stringResource(R.string.ask_about_unlogged_days_detail_no_fixed, DayCheckIn.NO_FIXED_DAYS_GAP)
+                } else {
+                    stringResource(R.string.ask_about_unlogged_days_detail)
+                },
                 checked = uiState.askAboutUnloggedDays,
                 onCheckedChange = { onAction(SettingsAction.OnAskAboutUnloggedDaysChange(it)) },
             )
@@ -212,7 +217,7 @@ fun SettingsScreen(
                 null
             },
         )
-        is SettingsEditor.TrainingDays -> TrainingDaysDialog(selected = editor.selected, onAction = onAction)
+        is SettingsEditor.TrainingDays -> TrainingDaysDialog(selected = editor.selected, noFixedDays = editor.noFixedDays, onAction = onAction)
         SettingsEditor.Name -> SetwiseValueDialog(
             title = stringResource(R.string.profile_name),
             current = uiState.name.orEmpty(),
@@ -302,23 +307,30 @@ private fun AiRow(ai: AiStatusUi, onDownload: () -> Unit) {
     )
 }
 
-/** "Mon, Wed, Fri", "Every day" or "Not set". */
+/** "Mon, Wed, Fri", "Every day", "None" (picked: no fixed days) or "Not set". */
 @Composable
-private fun trainingDaysLabel(days: Set<DayOfWeek>): String {
+private fun trainingDaysLabel(days: Set<DayOfWeek>, noFixedDays: Boolean): String {
     val locale = currentLocale()
     return when (days.size) {
-        0 -> stringResource(R.string.not_set)
+        0 -> stringResource(if (noFixedDays) R.string.no_fixed_days else R.string.not_set)
         7 -> stringResource(R.string.every_day)
         else -> days.sorted().joinToString(", ") { it.getDisplayName(TextStyle.SHORT, locale) }
     }
 }
 
 @Composable
-private fun TrainingDaysDialog(selected: ImmutableSet<DayOfWeek>, onAction: (SettingsAction) -> Unit) {
+private fun TrainingDaysDialog(selected: ImmutableSet<DayOfWeek>, noFixedDays: Boolean, onAction: (SettingsAction) -> Unit) {
     AlertDialog(
         onDismissRequest = { onAction(SettingsAction.OnDismissEditor) },
         title = { Text(stringResource(R.string.training_days)) },
-        text = { SetwiseDayPicker(selected = selected, onToggle = { onAction(SettingsAction.OnDayToggle(it)) }) },
+        text = {
+            SetwiseDayPicker(
+                selected = selected,
+                onToggle = { onAction(SettingsAction.OnDayToggle(it)) },
+                noneSelected = noFixedDays,
+                onNoneClick = { onAction(SettingsAction.OnNoFixedDaysToggle) },
+            )
+        },
         confirmButton = { DialogButton(R.string.save) { onAction(SettingsAction.OnSaveTrainingDays) } },
         dismissButton = { DialogButton(R.string.cancel) { onAction(SettingsAction.OnDismissEditor) } },
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
