@@ -297,11 +297,12 @@ class ActiveWorkoutViewModelTest {
 
     @Test
     fun `saving edits tidies the workout and goes back, asking first about open sets`() = runTest(dispatcher) {
-        repository.session.value = repository.session.value!!.copy(endedAt = Instant.parse("2026-10-03T19:00:00Z"))
+        repository.session.value = session(bench(sets = listOf(set(1, 60.0, 8, done = true), set(2))), press())
+            .copy(endedAt = Instant.parse("2026-10-03T19:00:00Z"))
         val vm = viewModel(editingFinished = true)
         vm.events.test {
             vm.onAction(ActiveWorkoutAction.OnFinishClick)
-            // The fake's sets aren't ticked off: they'd be dropped, so it asks.
+            // The sets that aren't ticked off would be dropped, so it asks.
             assertTrue(vm.state.value.dialog is ActiveWorkoutDialog.FinishWithIncompleteSets)
             vm.onAction(ActiveWorkoutAction.OnConfirmFinish)
 
@@ -310,6 +311,52 @@ class ActiveWorkoutViewModelTest {
         assertEquals(listOf(WORKOUT_ID), repository.edited.map { it.first })
         assertEquals(repository.session.value!!.exercises.map { it.exercise.id }.toSet(), repository.edited.single().second.toSet())
         assertTrue(repository.finished.isEmpty()) // not "finished" again
+    }
+
+    @Test
+    fun `saving edits with no set ticked off asks to delete the workout instead`() = runTest(dispatcher) {
+        repository.session.value = repository.session.value!!.copy(endedAt = Instant.parse("2026-10-03T19:00:00Z"))
+        val vm = viewModel(editingFinished = true)
+
+        vm.onAction(ActiveWorkoutAction.OnFinishClick)
+        assertEquals(ActiveWorkoutDialog.NothingLeft, vm.state.value.dialog)
+
+        // Keep editing: nothing is saved or deleted.
+        vm.onAction(ActiveWorkoutAction.OnDismissDialog)
+        assertNull(vm.state.value.dialog)
+        assertTrue(repository.edited.isEmpty())
+        assertTrue(repository.deletedFinished.isEmpty())
+    }
+
+    @Test
+    fun `saving edits with every exercise removed asks too, and deleting names what it had`() = runTest(dispatcher) {
+        val finished = repository.session.value!!.copy(endedAt = Instant.parse("2026-10-03T19:00:00Z"))
+        repository.session.value = finished
+        val vm = viewModel(editingFinished = true)
+        repository.session.value = finished.copy(exercises = emptyList())
+
+        vm.events.test {
+            vm.onAction(ActiveWorkoutAction.OnFinishClick)
+            assertEquals(ActiveWorkoutDialog.NothingLeft, vm.state.value.dialog)
+            vm.onAction(ActiveWorkoutAction.OnConfirmDiscard)
+
+            assertEquals(ActiveWorkoutEvent.Closed, awaitItem())
+        }
+        assertEquals(listOf(WORKOUT_ID to listOf(10L, 11L)), repository.deletedFinished.map { it.first to it.second.toList() })
+        assertTrue("not as a running workout", repository.discarded.isEmpty())
+    }
+
+    @Test
+    fun `a delete that fails says so and stays`() = runTest(dispatcher) {
+        repository.session.value = repository.session.value!!.copy(endedAt = Instant.parse("2026-10-03T19:00:00Z"))
+        repository.failWrites = true
+        val vm = viewModel(editingFinished = true)
+
+        vm.events.test {
+            vm.onAction(ActiveWorkoutAction.OnConfirmDiscard)
+            assertEquals(ActiveWorkoutEvent.SaveFailed, awaitItem())
+            expectNoEvents()
+        }
     }
 
     @Test
@@ -663,6 +710,13 @@ class ActiveWorkoutViewModelTest {
         val edited = mutableListOf<Pair<Long, Collection<Long>>>()
         override suspend fun finishEditing(workoutId: Long, exerciseIds: Collection<Long>): Boolean {
             edited += workoutId to exerciseIds
+            return true
+        }
+        val deletedFinished = mutableListOf<Pair<Long, Collection<Long>>>()
+        override suspend fun deleteFinishedWorkout(workoutId: Long, exerciseIds: Collection<Long>): Boolean {
+            if (failWrites) error("Disk full")
+            deletedFinished += workoutId to exerciseIds
+            session.value = null // like Room: the observed workout is gone
             return true
         }
         val loggedSets = mutableListOf<Triple<Long?, Long, List<SetFact>>>()

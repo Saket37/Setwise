@@ -113,9 +113,10 @@ interface WorkoutRepository {
 
     /**
      * Deletes a finished workout (from its summary). Records of later workouts with the same
-     * exercises are checked again. Returns false if it wasn't a finished workout.
+     * exercises are checked again, and with [exerciseIds]: those it had before they were removed
+     * from it, when it's deleted while its sets are edited. Returns false if it wasn't a finished workout.
      */
-    suspend fun deleteFinishedWorkout(workoutId: Long): Boolean
+    suspend fun deleteFinishedWorkout(workoutId: Long, exerciseIds: Collection<Long> = emptyList()): Boolean
 
     /** Finished workouts that don't have a calorie estimate yet. */
     fun observeWorkoutsWithoutCalories(): Flow<List<Long>>
