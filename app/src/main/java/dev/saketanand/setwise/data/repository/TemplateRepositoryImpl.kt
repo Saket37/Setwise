@@ -80,6 +80,7 @@ class TemplateRepositoryImpl(
                             exerciseId = row.exercise.id,
                             position = index,
                             targetSets = row.sets.size,
+                            targetReps = row.item.targetReps,
                         )
                     }
             )

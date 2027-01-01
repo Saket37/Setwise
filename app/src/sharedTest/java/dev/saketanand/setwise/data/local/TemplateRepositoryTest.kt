@@ -92,6 +92,21 @@ class TemplateRepositoryTest {
     }
 
     @Test
+    fun aWorkoutSavedAsATemplateKeepsItsTargetReps() = runTest {
+        val id = repository.saveTemplate(
+            TemplateDraft(0, "Strength A", null, listOf(TemplateDraftExercise(squat, 4, targetReps = 5), TemplateDraftExercise(bench, 3))),
+            Instant.EPOCH,
+        )
+        val workouts = WorkoutRepositoryImpl(db, db.workoutDao(), db.templateDao())
+        val workoutId = workouts.startWorkout(templateId = id, startedAt = Instant.ofEpochMilli(1_000))
+        repository.deleteTemplate(id) // a workout without a template can be saved as one
+
+        val copy = repository.getTemplate(repository.createFromWorkout(workoutId, Instant.ofEpochMilli(2_000)))!!
+
+        assertEquals(listOf(squat to 5, bench to null), copy.exercises.map { it.exerciseId to it.targetReps })
+    }
+
+    @Test
     fun deletingATemplateKeepsItsWorkoutsAsPlainWorkouts() = runTest {
         val id = repository.saveTemplate(TemplateDraft(0, "Legs", null, listOf(TemplateDraftExercise(squat, 3))), Instant.EPOCH)
         val workoutId = db.workoutDao().insertWorkout(WorkoutEntity(name = "Legs", templateId = id, startedAt = 1_000, endedAt = 2_000))
