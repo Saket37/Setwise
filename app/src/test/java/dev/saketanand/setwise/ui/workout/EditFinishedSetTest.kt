@@ -91,6 +91,34 @@ class EditFinishedSetTest {
     }
 
     @Test
+    fun aWeightThatCannotBeReadMeansWhatWasLogged() {
+        show(SetUi(1, 1, previous = null, weight = "60", reps = "5", weightHint = "55", repsHint = "8", isCompleted = true, isPr = false))
+
+        weight().performTextReplacement("6")
+        compose.waitForIdle()
+        weight().performTextReplacement(".")
+        compose.waitForIdle()
+        assertEquals("60" to "5", saved.last())
+
+        // 0 is a real answer: the movement without load.
+        weight().performTextReplacement("0")
+        compose.waitForIdle()
+        assertEquals("0" to "5", saved.last())
+    }
+
+    @Test
+    fun aSetLoggedWithoutAWeightGoesBackToNone() {
+        show(SetUi(1, 1, previous = null, weight = "", reps = "5", weightHint = "55", repsHint = "8", isCompleted = true, isPr = false))
+
+        weight().performTextReplacement("60")
+        compose.waitForIdle()
+        weight().performTextClearance()
+        compose.waitForIdle()
+
+        assertEquals("" to "5", saved.last())
+    }
+
+    @Test
     fun aBodyweightSetsExtraWeightCanBeCleared() {
         show(SetUi(1, 1, previous = null, weight = "5", reps = "10", weightHint = "5", repsHint = "10", isCompleted = true, isPr = false), SetKind.Bodyweight)
 

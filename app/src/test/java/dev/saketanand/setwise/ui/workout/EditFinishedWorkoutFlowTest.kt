@@ -119,14 +119,36 @@ class EditFinishedWorkoutFlowTest {
     @Test
     fun savingWithOnlyADotForTheWeightKeepsTheLoggedWeight() {
         open()
-        compose.onNodeWithContentDescription("Weight in kg, set 1").performTextReplacement("6")
-        until("6 saved") { storedSets().single().weightKg == 6.0 }
         compose.onNodeWithContentDescription("Weight in kg, set 1").performTextReplacement("62.5")
         until("62.5 saved and shown") { vm.state.value.exercises.single().sets.single().weight == "62.5" }
         compose.onNodeWithContentDescription("Weight in kg, set 1").performTextReplacement(".")
         save()
 
-        assertEquals(listOf(62.5 to 5), storedSets().map { it.weightKg to it.reps })
+        // Not 62.5: like an emptied field, it means what was logged, the number the field shows in grey.
+        assertEquals(listOf(60.0 to 5), storedSets().map { it.weightKg to it.reps })
+    }
+
+    @Test
+    fun aWeightTypedByMistakeCanBeClearedFromASetLoggedWithoutOne() {
+        runBlocking { workouts.setCompleted(storedSets().single().id, Instant.ofEpochMilli(2_000), null, 5, null) }
+        open()
+        compose.onNodeWithContentDescription("Weight in kg, set 1").performTextReplacement("60")
+        until("60 saved and shown") { vm.state.value.exercises.single().sets.single().weight == "60" }
+        compose.onNodeWithContentDescription("Weight in kg, set 1").performTextClearance()
+        save()
+
+        assertEquals(listOf(null to 5), storedSets().map { it.weightKg to it.reps })
+    }
+
+    @Test
+    fun repsTypedDownToZeroGoBackToTheLoggedReps() {
+        open()
+        compose.onNodeWithContentDescription("Reps, set 1").performTextReplacement("1")
+        until("1 saved and shown") { vm.state.value.exercises.single().sets.single().reps == "1" }
+        compose.onNodeWithContentDescription("Reps, set 1").performTextReplacement("0")
+        save()
+
+        assertEquals(listOf(60.0 to 5), storedSets().map { it.weightKg to it.reps })
     }
 
     private fun open() {

@@ -61,6 +61,7 @@ import dev.saketanand.setwise.ui.designsystem.preview.SetwisePreview
 import dev.saketanand.setwise.ui.designsystem.theme.numberMedium
 import dev.saketanand.setwise.ui.designsystem.theme.pr
 import dev.saketanand.setwise.ui.exercises.hint
+import dev.saketanand.setwise.util.parseWeight
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.drop
 
@@ -316,9 +317,10 @@ fun SetRow(
  * text lives here (TextFieldState), not in the ViewModel, so typing is never interrupted; every
  * change is sent on and saved.
  *
- * In a ticked-off set, an emptied field means what was logged, shown as its placeholder (#202):
- * it can't lose its reps, and "12" emptied by way of "1" isn't saved as 1. Only a bodyweight
- * set's extra weight can be cleared.
+ * In a ticked-off set, a field without a usable value (empty, "." or 0 reps) means what was
+ * logged, shown as its placeholder (#202): it can't lose its reps, and "12" emptied by way of "1"
+ * isn't saved as 1. This is decided here because only the row still knows what was logged; the
+ * saved values follow every keystroke. A bodyweight set's extra weight can be cleared.
  */
 @Composable
 private fun RowScope.OpenSetFields(set: SetUi, kind: SetKind, onAction: (ActiveWorkoutAction) -> Unit) {
@@ -333,9 +335,8 @@ private fun RowScope.OpenSetFields(set: SetUi, kind: SetKind, onAction: (ActiveW
         snapshotFlow { weight.text.toString() to reps.text.toString() }
             .drop(1) // the initial values are already saved
             .collect { (w, r) ->
-                currentOnAction(
-                    ActiveWorkoutAction.OnSetValuesChange(set.id, w.ifBlank { logged?.weight.orEmpty() }, r.ifBlank { logged?.reps.orEmpty() })
-                )
+                val saved = logged?.typedOr(w, r) ?: LoggedValues(w, r)
+                currentOnAction(ActiveWorkoutAction.OnSetValuesChange(set.id, saved.weight, saved.reps))
             }
     }
     val focusManager = LocalFocusManager.current
@@ -378,7 +379,13 @@ private fun RowScope.OpenSetFields(set: SetUi, kind: SetKind, onAction: (ActiveW
 }
 
 /** What a ticked-off set was logged with, as field text. */
-private data class LoggedValues(val weight: String, val reps: String)
+private data class LoggedValues(val weight: String, val reps: String) {
+    /** The typed values, with these in place of any that can't be used. */
+    fun typedOr(typedWeight: String, typedReps: String) = LoggedValues(
+        weight = typedWeight.takeIf { parseWeight(it) != null } ?: weight,
+        reps = typedReps.takeIf { loggedAmount(it, hint = "") != null } ?: reps,
+    )
+}
 
 private fun SetUi.loggedValues(kind: SetKind) = LoggedValues(weight = if (kind == SetKind.Bodyweight) "" else weight, reps = reps)
 

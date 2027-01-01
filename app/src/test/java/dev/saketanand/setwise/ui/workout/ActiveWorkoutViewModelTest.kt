@@ -273,20 +273,15 @@ class ActiveWorkoutViewModelTest {
     }
 
     @Test
-    fun `a ticked-off set being edited keeps its weight when none can be read`() = runTest(dispatcher) {
-        repository.session.value = session(bench(sets = listOf(set(1, 60.0, 5, done = true), set(2, 60.0, 5))))
+    fun `a ticked-off set being edited can have no weight, or 0`() = runTest(dispatcher) {
+        repository.session.value = session(bench(sets = listOf(set(1, 60.0, 5, done = true))))
         val vm = viewModel(editingFinished = true)
 
-        vm.onAction(ActiveWorkoutAction.OnSetValuesChange(setId = 1, weight = ".", reps = "5"))
+        // The row sends the logged weight for an emptied field, so none here means none was logged.
         vm.onAction(ActiveWorkoutAction.OnSetValuesChange(setId = 1, weight = "", reps = "5"))
-        // 0 is a real answer (the movement without load), and an open set can be emptied.
         vm.onAction(ActiveWorkoutAction.OnSetValuesChange(setId = 1, weight = "0", reps = "5"))
-        vm.onAction(ActiveWorkoutAction.OnSetValuesChange(setId = 2, weight = ".", reps = "5"))
 
-        assertEquals(
-            listOf(Values(1, 60.0, 5, null), Values(1, 60.0, 5, null), Values(1, 0.0, 5, null), Values(2, null, 5, null)),
-            repository.valueUpdates,
-        )
+        assertEquals(listOf(Values(1, null, 5, null), Values(1, 0.0, 5, null)), repository.valueUpdates)
     }
 
     @Test
