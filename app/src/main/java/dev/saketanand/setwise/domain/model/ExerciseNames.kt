@@ -275,6 +275,12 @@ private val EQUIPMENT_WORDS = setOf("barbell", "dumbbell", "machine", "cable", "
 private fun withoutEquipment(name: String) = ExerciseNames.words(name).filter { it !in EQUIPMENT_WORDS }.sorted()
 
 /**
+ * [typed] is this exercise's own name, with or without what it's done with: "chest fly" for Chest
+ * Fly (Dumbbell). One word never is: "squat" and "curl" could be any of them.
+ */
+fun Exercise.isCalled(typed: String): Boolean = withoutEquipment(typed).let { it.size > 1 && it == withoutEquipment(name) }
+
+/**
  * What's typed it's done with is in its name or is its equipment: "(Machine)" isn't the bodyweight
  * Crunch, "(Cable - Bar)" isn't the barbell one, and "smith machine" isn't any machine. The name
  * goes before the equipment: Preacher Curl (Barbell)'s is an EZ bar, but that one has its own name.

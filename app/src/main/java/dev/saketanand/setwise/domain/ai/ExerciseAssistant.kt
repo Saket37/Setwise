@@ -7,6 +7,7 @@ import dev.saketanand.setwise.domain.model.ExerciseGuess
 import dev.saketanand.setwise.domain.model.ExerciseKeywords
 import dev.saketanand.setwise.domain.model.ExerciseNames
 import dev.saketanand.setwise.domain.model.ExerciseType
+import dev.saketanand.setwise.domain.model.isCalled
 import kotlinx.coroutines.CancellationException
 
 /** Where a suggestion came from: the on-device model, or the keyword rules. */
@@ -25,14 +26,14 @@ class ExerciseAssistant(private val model: OnDeviceModel) {
 
     /**
      * [typed] among what they've done ([done]: today's workout, then earlier ones, say), then in the
-     * whole [library]. Theirs come first when a name could mean several ("press" is the one they do),
-     * but not when it says which: "barbell bench press" isn't the incline one, even if that's the
-     * only bench press they've done.
+     * whole [library]. Theirs come first when a name could mean several ("squat" is the one they do),
+     * but not when it says which: "bench press" isn't the incline one, even if that's the only bench
+     * press they've done.
      */
     suspend fun findMatch(typed: String, done: List<List<Exercise>>, library: List<Exercise>): Exercise? =
         (done + listOf(library)).firstNotNullOfOrNull { named(typed, it) }
             ?: done.firstNotNullOfOrNull { variantOf(typed, it) }
-            ?: ExerciseNames.usualVariant(typed, library)
+            ?: ExerciseNames.usualVariant(typed, library)?.takeIf { it.isCalled(typed) }
             ?: done.firstNotNullOfOrNull { closeTo(typed, it) }
             ?: findMatch(typed, library)
 
