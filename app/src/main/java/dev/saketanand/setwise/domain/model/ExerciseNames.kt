@@ -124,8 +124,9 @@ object ExerciseNames {
             val closest = vocabulary.map { it to editDistance(word, it) }.filter { (_, d) -> d <= allowed }
             val best = closest.minOfOrNull { it.second } ?: return@joinToString word
             val tied = closest.filter { it.second == best }.map { it.first }
-            // A tie goes to the word it starts with: the same word with an ending ("pulled" → pull).
-            tied.singleOrNull() ?: tied.singleOrNull { word.startsWith(it) } ?: word
+            // A word and its plural are one ("thruts": thrust or thrusts). Another tie goes to the word it
+            // starts with: the same word with an ending ("pulled" → pull).
+            tied.distinctBy { words(it) }.singleOrNull() ?: tied.singleOrNull { word.startsWith(it) } ?: word
         }
     }
 
@@ -167,6 +168,7 @@ object ExerciseNames {
         "squats" to "squat", "lunges" to "lunge", "flyes" to "fly", "flys" to "fly",
         "extensions" to "extension", "deadlifts" to "deadlift", "ups" to "up",
         "dips" to "dip", "kickbacks" to "kickback", "crunches" to "crunch", "shrugs" to "shrug", "thrusts" to "thrust",
+        "thrusters" to "thruster",
     )
 
     /** What gym shorthand, or another word for the same thing, stands for: "ohp" → overhead, press; "military" → overhead. */
@@ -247,6 +249,7 @@ private val SHORT_NAMES = listOf(
     "Dumbbell Press" to "Bench Press (Dumbbell)",
     "Incline Press" to "Incline Bench Press (Barbell)",
     "Squat" to "Back Squat (Barbell)",
+    "Deadlift" to "Deadlift (Barbell)",
     "Split Squat" to "Bulgarian Split Squat (Dumbbell)",
     "Lunge" to "Walking Lunge (Dumbbell)",
     "Hamstring Curl" to "Lying Leg Curl",

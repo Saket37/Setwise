@@ -82,6 +82,10 @@ class LibraryMatchingTest {
             "dumbbell press" to "Bench Press (Dumbbell)",
             "incline press" to "Incline Bench Press (Barbell)",
             "squats" to "Back Squat (Barbell)",
+            "deadlift" to "Deadlift (Barbell)",
+            "deadlifts" to "Deadlift (Barbell)",
+            "trap bar deadlifts" to "Deadlift (Trap Bar)",
+            "dumbbell deadlifts" to "Deadlift (Dumbbell)",
             "split squat" to "Bulgarian Split Squat (Dumbbell)",
             "lunges" to "Walking Lunge (Dumbbell)",
             "hamstring curl" to "Lying Leg Curl",
@@ -121,6 +125,18 @@ class LibraryMatchingTest {
             "smith machine calf raise" to "Standing Calf Raise (Smith Machine)",
             "seated calf raise" to "Seated Calf Raise (Machine)",
             "Row (Band)" to null,
+        )
+        assertEquals(expected, expected.mapValues { (typed, _) -> assistant.findMatch(ExerciseNames.soundAlikeFixed(typed, library), library)?.name })
+    }
+
+    @Test
+    fun `a typo as close to a word as to its plural is still corrected`() = runTest {
+        val expected = mapOf(
+            "hip thruts" to "Hip Thrust (Barbell)",
+            "lat pulldows" to "Lat Pulldown (Wide Grip)",
+            "triceps pushdows" to "Triceps Pushdown (Cable - Straight Bar)",
+            "db shrus" to "Shrug (Dumbbell)",
+            "thrusers" to "Thruster",
         )
         assertEquals(expected, expected.mapValues { (typed, _) -> assistant.findMatch(ExerciseNames.soundAlikeFixed(typed, library), library)?.name })
     }
