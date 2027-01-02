@@ -438,6 +438,21 @@ class HealthSyncTest {
     }
 
     @Test
+    fun `the scale's weight comes back once a wrong one is deleted, or a backup without any is restored`() = test {
+        store.bodyWeight = BodyWeightReading(noon, 74.0)
+        start()
+        assertEquals(74.0, settings.settings.value.bodyWeightKg)
+
+        settings.setBodyWeightKg(90.0, Instant.EPOCH) // what deleting a body check leaves
+        sync.refresh()
+        assertEquals(74.0, settings.settings.value.bodyWeightKg)
+
+        settings.restore(UserSettings())
+        sync.refresh()
+        assertEquals(74.0, settings.settings.value.bodyWeightKg)
+    }
+
+    @Test
     fun `turning it on doesn't replace, or bring back, a body weight changed in the app later`() = test {
         preferences.setOn(HealthFeature.BodyWeight, false)
         start()

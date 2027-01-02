@@ -121,14 +121,11 @@ class HealthSync(
     private suspend fun keepBodyWeight() = whileOn(HealthFeature.BodyWeight) { MutableStateFlow(Unit) }
         .eachPass("Body weight") {
             val newest = store.latestBodyWeight(since = dateProvider.now() - READABLE_HISTORY) ?: return@eachPass
-            val last = preferences.settings.first().lastBodyWeightAt
-            if (last != null && newest.at <= last) return@eachPass
-            // One typed in or checked in the app later counts for more than an older scale reading.
+            // One taken over already, or typed in or checked in the app later, counts for more.
             val typedLater = userSettings.settings.first().bodyWeightAt?.isBefore(newest.at) == false
             val day = newest.at.atZone(dateProvider.zone).toLocalDate()
             val checkedLater = bodyRepository.observeMeasurements().first().any { check -> check.weightKg != null && check.measuredOn > day }
             if (!typedLater && !checkedLater) userSettings.setBodyWeightKg((newest.kg * TENTHS).roundToInt() / TENTHS, newest.at)
-            preferences.setLastBodyWeightAt(newest.at)
         }
 
     /** [source], again on each [refresh], while [feature] is turned on. */

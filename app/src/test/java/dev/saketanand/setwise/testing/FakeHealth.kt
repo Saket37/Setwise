@@ -75,7 +75,6 @@ class FakeHealthPreferences(initial: HealthSettings = HealthSettings()) : Health
     override suspend fun setOn(feature: HealthFeature, on: Boolean) =
         settings.update { it.copy(on = if (on) it.on + feature else it.on - feature) }
     override suspend fun setSavingSince(since: Instant) = settings.update { it.copy(savingSince = since) }
-    override suspend fun setLastBodyWeightAt(at: Instant) = settings.update { it.copy(lastBodyWeightAt = at) }
     override suspend fun savedWorkouts(): Map<Long, SavedWorkout> = saved.toMap()
     override suspend fun remember(workoutId: Long, saved: SavedWorkout) {
         failure?.let { throw it }

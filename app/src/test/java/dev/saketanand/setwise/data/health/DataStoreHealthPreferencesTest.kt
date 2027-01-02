@@ -35,9 +35,8 @@ class DataStoreHealthPreferencesTest {
         preferences.setOn(HealthFeature.BodyWeight, true)
         preferences.setOn(HealthFeature.SaveWorkouts, false)
         preferences.setSavingSince(Instant.ofEpochMilli(5))
-        preferences.setLastBodyWeightAt(Instant.ofEpochMilli(7))
 
-        assertEquals(HealthSettings(setOf(HealthFeature.BodyWeight), Instant.ofEpochMilli(5), Instant.ofEpochMilli(7)), preferences.settings.first())
+        assertEquals(HealthSettings(setOf(HealthFeature.BodyWeight), Instant.ofEpochMilli(5)), preferences.settings.first())
     }
 
     @Test
