@@ -32,6 +32,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.saketanand.setwise.R
 import dev.saketanand.setwise.ui.LocalBootClock
@@ -67,8 +69,18 @@ fun RestTimerBar(
             .background(MaterialTheme.colorScheme.surfaceContainerHigh, shape),
     ) {
         RestProgress(fraction = { if (rest.totalMillis > 0) remaining.longValue.toFloat() / rest.totalMillis else 0f })
+        // Above the buttons, with the bar's whole width: exercise names can be long (#218).
+        Text(
+            text = restLabel(rest).uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 10.dp),
+        )
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -82,13 +94,7 @@ fun RestTimerBar(
                     .widthIn(min = 56.dp)
                     .semantics { contentDescription = minus },
             )
-            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = restLabel(rest).uppercase(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 RestCountdown(remainingMillis = { remaining.longValue })
             }
             val plus = stringResource(R.string.a11y_rest_plus_15)

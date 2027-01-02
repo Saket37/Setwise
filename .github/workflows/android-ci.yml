@@ -35,6 +35,15 @@ jobs:
       # Caches Gradle downloads and build outputs between runs; validates the Gradle wrapper.
       - uses: gradle/actions/setup-gradle@v6
 
+      # Robolectric downloads its Android files while the tests run, and the server sometimes refuses,
+      # which failed the tests (#236). Kept between runs, they're only fetched for a new version.
+      - name: Robolectric cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
+          restore-keys: robolectric-
+
       # Debug build, JVM unit tests (Compose recomposition tests included, on Robolectric), and
       # line coverage (Kover), which fails under the minimum set in app/build.gradle.kts.
       # Instrumented tests (androidTest) run on an emulator in instrumented-tests.yml.
@@ -62,3 +71,34 @@ jobs:
           name: test-reports
           path: app/build/reports/tests/
           retention-days: 7
+
+  # Release builds are shrunk by R8, which the debug build and the unit tests never see: a class
+  # that's only reached by reflection can be missing there, and nothing fails until it's used.
+  release:
+    name: Release build (R8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Build the release
+        run: ./gradlew assembleRelease --stacktrace
+
+      # Reading photos and Gemini Nano start from these constructors (see app/proguard-rules.pro).
+      - name: Check that R8 kept ML Kit's parts
+        run: |
+          seeds=app/build/outputs/mapping/release/seeds.txt
+          registrars=$(grep -E '^com\.google\.mlkit\..*Registrar$' "$seeds") || { echo "::error::No ML Kit parts in the release build"; exit 1; }
+          missing=0
+          for class in $registrars; do
+            grep -qF "$class: ${class##*.}()" "$seeds" || { echo "::error::R8 removed the constructor of $class"; missing=1; }
+          done
+          exit "$missing"

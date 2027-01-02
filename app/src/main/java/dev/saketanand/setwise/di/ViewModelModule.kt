@@ -47,7 +47,7 @@ val viewModelModule = module {
             dateProvider = get(),
         )
     }
-    viewModelOf(::SettingsViewModel)
+    viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get(), get(), writeScope = get(ApplicationScope)) }
 
     // SetwiseNavHost passes the whole route (koinViewModel { parametersOf(route) }): read by type,
     // so its values can't be mixed up. Without one there's no workout to show: the screen closes

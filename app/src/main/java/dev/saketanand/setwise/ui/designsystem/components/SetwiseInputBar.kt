@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -49,6 +50,8 @@ fun SetwiseInputBar(
     @DrawableRes leadingIcon: Int? = null,
     focusRequester: FocusRequester? = null,
     onFocusChange: (Boolean) -> Unit = {},
+    /** Another one on a surface that has this colour itself, e.g. a dialog. */
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     val textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
@@ -68,7 +71,7 @@ fun SetwiseInputBar(
             Row(
                 modifier = Modifier
                     .heightIn(min = 52.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+                    .background(containerColor, CircleShape)
                     .padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

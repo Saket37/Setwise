@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.Flow
 interface ExerciseRepository {
 
     /**
-     * @param query text the name must contain; "" for no search.
+     * @param query words the name must have, in any order (ExerciseSearch); "" for no search.
      * @param muscleGroup selected filter; null for all groups.
      */
     fun observeExercises(query: String, muscleGroup: String?): Flow<List<Exercise>>
