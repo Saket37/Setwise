@@ -156,6 +156,9 @@ class ProgressionTest {
         val warmedUpFlat = (1..9).map { i -> session(i * 3 + 1, bodyweight(15 - i) + kg(20.0, 5, 5, 4)) }
         assertEquals(5.0, Progression.plateau(pullUp, warmedUpFlat, now)?.best)
         // A heavier set that failed at the first rep changes nothing.
+        // Nor does one heavy set before the work: it's the same 3 reps each time, while the work goes up.
+        val topSet = (1..9).map { i -> session(i * 3 + 1, kg(20.0, 3) + kg(10.0, 12 - i, 12 - i, 11 - i)) }
+        assertNull(Progression.plateau(pullUp, topSet, now))
         val failedOnce = (1..9).map { i -> session(i * 3 + 1, kg(20.0, 5, 5, 4) + if (i == 1) kg(30.0, 0) else emptyList()) }
         assertEquals(5.0 to 9, Progression.plateau(pullUp, failedOnce, now)?.let { it.best to it.sessions })
 
@@ -165,6 +168,19 @@ class ProgressionTest {
         fun vest(kg: Double?) = listOf(LoggedSet(kg, null, 60, null), LoggedSet(kg, null, 45, null))
         assertNull(Progression.plateau(plank, (1..9).map { i -> session(i * 3 + 1, vest((9 - i) * 1.0)) }, now))
         assertEquals(3, Progression.plateau(plank, (1..9).map { i -> session(i * 3 + 1, vest(null)) }, now)?.weeks)
+    }
+
+    @Test
+    fun `a plateau says with how much weight, if it's the same all along`() {
+        val pullUp = exercise("Pull-up", "Bodyweight", "Back", ExerciseType.BODYWEIGHT)
+        fun added(sets: (Int) -> List<LoggedSet>) = Progression.plateau(pullUp, (1..9).map { i -> session(i * 3 + 1, sets(i)) }, now)!!.addedKg
+
+        assertEquals(20.0, added { bodyweight(15) + kg(20.0, 5, 5, 4) })
+        assertNull(added { bodyweight(9, 8, 7) })
+        assertNull(added { i -> if (i < 5) kg(5.0, 5, 5, 4) else kg(10.0, 5, 5, 4) })
+        // An estimated 1RM already counts the weight.
+        val bench = exercise("Bench Press", "Barbell", "Chest")
+        assertNull(Progression.plateau(bench, (1..9).map { i -> session(i * 3 + 1, kg(60.0, 5, 5, 4)) }, now)!!.addedKg)
     }
 
     private fun warmUp() = listOf(LoggedSet(40.0, 10, null, null))

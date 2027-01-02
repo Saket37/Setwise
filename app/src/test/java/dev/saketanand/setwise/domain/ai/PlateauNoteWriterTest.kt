@@ -36,6 +36,17 @@ class PlateauNoteWriterTest {
     }
 
     @Test
+    fun `with weight added to bodyweight, the facts say how much`() {
+        fun facts(measure: Measure, addedKg: Double?, vararg sets: LoggedSet) = PlateauNoteWriter
+            .factLines("Pull-up", plateau.copy(best = 5.0, measure = measure, addedKg = addedKg), last.copy(sets = sets.toList())).lines()
+
+        val topSet = facts(Measure.Reps, 10.0, LoggedSet(20.0, 3, null, null), LoggedSet(10.0, 5, null, null), LoggedSet(10.0, 4, null, null))
+        assertEquals(listOf("Best: most reps with +10 kg about 5, flat for 4 weeks", "Last session: 10 kg x 5, 4"), listOf(topSet[1], topSet[3]))
+        assertEquals("Best: longest hold with +2.5 kg about 5 s, flat for 4 weeks", facts(Measure.Seconds, 2.5, LoggedSet(2.5, null, 5, null))[1])
+        assertEquals("Best: most reps about 5, flat for 4 weeks", facts(Measure.Reps, null, LoggedSet(null, 5, null, null))[1])
+    }
+
+    @Test
     fun `a note is kept for the same facts, and one with an invented number isn't used`() = runTest {
         val note = "Your overhead press has held at about 48 kg for 4 weeks, even with 2 sessions a week. A lighter week, or 8 to 10 reps a set for a month, often gets it moving again."
         model.answer = { note }

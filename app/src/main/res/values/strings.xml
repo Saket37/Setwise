@@ -405,7 +405,9 @@
     </plurals>
     <string name="plateau_note_weight">Your best has held at about %1$d kg (estimated 1RM) for %2$d weeks, over %3$d sessions. A lighter week, or 8 to 10 reps a set for a month, often gets it moving again.</string>
     <string name="plateau_note_reps">Your most reps have held at about %1$d for %2$d weeks, over %3$d sessions. A lighter week, or a harder variation for a few weeks, often gets it moving again.</string>
+    <string name="plateau_note_reps_added">Your most reps with +%4$s kg have held at about %1$d for %2$d weeks, over %3$d sessions. A lighter week, or a harder variation for a few weeks, often gets it moving again.</string>
     <string name="plateau_note_seconds">Your longest hold has stayed at about %1$d s for %2$d weeks, over %3$d sessions. A lighter week, or a harder variation for a few weeks, often gets it moving again.</string>
+    <string name="plateau_note_seconds_added">Your longest hold with +%4$s kg has stayed at about %1$d s for %2$d weeks, over %3$d sessions. A lighter week, or a harder variation for a few weeks, often gets it moving again.</string>
     <string name="plateau_writing">Writing a note on-device…</string>
     <string name="plateau_source_model">Written on-device · detected from your logs</string>
     <string name="plateau_source_rules">Detected from your logs</string>

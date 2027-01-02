@@ -99,6 +99,8 @@ data class PlateauUi(
     /** What it's held at, in [metric]'s unit: whole kg (estimated 1RM), reps or seconds. */
     val best: Int,
     val metric: ProgressMetric,
+    /** Reps or seconds: with this much added to bodyweight. */
+    val addedKg: Double? = null,
     /** Written on-device; null: the template from the same facts. */
     val note: String? = null,
     /** The on-device model is writing [note]. */
