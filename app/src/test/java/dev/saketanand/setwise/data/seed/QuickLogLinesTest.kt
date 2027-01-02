@@ -96,6 +96,7 @@ class QuickLogLinesTest {
         assertEquals("one arm row 3x10 at 30", next("bench 3x8 at 60, one arm row 3x10 at 30"))
         assertEquals("one arm row 3x10 at 30", next("bench 3x8 at 60, 1 arm row 3x10 at 30"))
         assertEquals(listOf("Bench Press (Barbell)", "Single-arm Row (Dumbbell)"), exercises("bench 3x8 at 60, one arm row 3x10 at 30"))
+        assertEquals(listOf("Bench Press (Barbell)", "Lat Pulldown (Single Arm)"), exercises("bench 3x8 at 60, one arm pulldown 3x10 at 20"))
         assertEquals("bike 5 km", next("plank 2 min, bike 5 km"))
     }
 

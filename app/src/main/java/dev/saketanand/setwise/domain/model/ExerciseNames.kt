@@ -112,12 +112,13 @@ object ExerciseNames {
             library.forEach { addAll(rawWords(it.name)) }
             addAll(SHORTHAND.keys)
             SHORTHAND.values.forEach { addAll(it.split(" ")) }
-            addAll(SYNONYMS.keys)
+            addAll(SYNONYMS.keys - "one")
             addAll(SYNONYMS.values)
         }
         // Right as they are, though no library name has them ("band" isn't "and"). Nothing is changed
         // to them either: "bend over" is bent, and "rucking" isn't running. A "rower" isn't a power clean.
-        val known = vocabulary + EQUIPMENT_WORDS + USUAL_VARIANTS.keys.flatten()
+        // And "ove" is over or "ope" rope, not one.
+        val known = vocabulary + EQUIPMENT_WORDS + USUAL_VARIANTS.keys.flatten() + "one"
         return rawWords(typed).joinToString(" ") { word ->
             if (word in known || word.length < 3 || word.any { it.isDigit() }) return@joinToString word
             val allowed = if (word.length > 5) 2 else 1
@@ -166,6 +167,7 @@ object ExerciseNames {
         "extensions" to "extension", "deadlifts" to "deadlift", "ups" to "up",
         "dips" to "dip", "kickbacks" to "kickback", "crunches" to "crunch", "shrugs" to "shrug", "thrusts" to "thrust",
         "thrusters" to "thruster",
+        "one" to "single",
     )
 
     /** What gym shorthand, or another word for the same thing, stands for: "ohp" → overhead, press; "military" → overhead. */
