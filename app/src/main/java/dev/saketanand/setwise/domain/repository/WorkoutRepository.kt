@@ -6,6 +6,7 @@ import dev.saketanand.setwise.domain.model.CardioEntry
 import dev.saketanand.setwise.domain.model.CardioValues
 import dev.saketanand.setwise.domain.model.ExerciseSession
 import dev.saketanand.setwise.domain.model.FinishedWorkout
+import dev.saketanand.setwise.domain.model.FinishedWorkoutStamp
 import dev.saketanand.setwise.domain.model.LoggedSetRecord
 import dev.saketanand.setwise.domain.model.RemovedSet
 import dev.saketanand.setwise.domain.model.SetFact
@@ -122,6 +123,18 @@ interface WorkoutRepository {
     fun observeWorkoutsWithoutCalories(): Flow<List<Long>>
 
     suspend fun setCalories(workoutId: Long, estimate: CalorieEstimate, source: String)
+
+    /**
+     * All finished workouts, newest first: again whenever one is finished, deleted, estimated or
+     * corrected (also when only its sets were), but not for each set ticked off.
+     */
+    fun observeFinishedStamps(): Flow<List<FinishedWorkoutStamp>>
+
+    /**
+     * By workout id, for those started at or after [from]: a text of its name, times, calories and
+     * completed sets. Only to compare with an earlier one: it's different once any of them changes.
+     */
+    suspend fun getFinishedContents(from: Instant): Map<Long, String>
 
     /** Saves the on-device model's insight for the summary screen. */
     suspend fun setInsight(workoutId: Long, insight: String)

@@ -10,6 +10,8 @@ import dev.saketanand.setwise.data.local.entity.WorkoutExerciseEntity
 import dev.saketanand.setwise.data.local.relation.ActiveWorkoutRow
 import dev.saketanand.setwise.data.local.relation.ExerciseHistorySetRow
 import dev.saketanand.setwise.data.local.relation.ExerciseLogRow
+import dev.saketanand.setwise.data.local.relation.FinishedContentRow
+import dev.saketanand.setwise.data.local.relation.FinishedStampRow
 import dev.saketanand.setwise.data.local.relation.PreviousSetRow
 import dev.saketanand.setwise.data.local.relation.TrainingLogRow
 import dev.saketanand.setwise.data.local.relation.WorkoutHistoryRow
@@ -370,6 +372,38 @@ interface WorkoutDao {
     /** Finished workouts with no calorie estimate yet, newest first. */
     @Query("SELECT id FROM workouts WHERE endedAt IS NOT NULL AND calories IS NULL ORDER BY startedAt DESC")
     fun observeWorkoutsWithoutCalories(): Flow<List<Long>>
+
+    /**
+     * All finished workouts. Reads only `workouts`, so ticking off sets doesn't run it again;
+     * saving a finished workout's edited sets does ([clearEstimates]).
+     */
+    @Query("SELECT id, startedAt, endedAt, calories, caloriesSource FROM workouts WHERE endedAt IS NOT NULL ORDER BY startedAt DESC")
+    fun observeFinishedStamps(): Flow<List<FinishedStampRow>>
+
+    /** One text per finished workout started at or after [from], of its times, calories and completed sets. */
+    @Query(
+        """
+        SELECT w.id AS id,
+            w.name || '|' || w.startedAt || '|' || w.endedAt || '|' || COALESCE(w.calories, '') || '|' || COALESCE(logged.sets, '') AS content
+        FROM workouts w
+        LEFT JOIN (
+            SELECT workoutId, GROUP_CONCAT(entry, ';') AS sets FROM (
+                SELECT we.workoutId AS workoutId,
+                    e.name || ',' || COALESCE(s.weightKg, '') || ',' || COALESCE(s.reps, '') || ',' || COALESCE(s.durationSec, '')
+                        || ',' || COALESCE(s.distanceKm, '') || ',' || COALESCE(s.speedMinKmh, '') || ',' || COALESCE(s.speedMaxKmh, '')
+                        || ',' || COALESCE(s.completedAt, '') AS entry
+                FROM sets s
+                JOIN workout_exercises we ON we.id = s.workoutExerciseId
+                JOIN exercises e ON e.id = we.exerciseId
+                JOIN workouts inWorkout ON inWorkout.id = we.workoutId
+                WHERE s.isCompleted = 1 AND inWorkout.endedAt IS NOT NULL AND inWorkout.startedAt >= :from
+                ORDER BY we.workoutId, we.position, we.id, s.setNumber
+            ) GROUP BY workoutId
+        ) logged ON logged.workoutId = w.id
+        WHERE w.endedAt IS NOT NULL AND w.startedAt >= :from
+        """
+    )
+    suspend fun getFinishedContents(from: Long): List<FinishedContentRow>
 
     @Query("UPDATE workouts SET summary = :insight WHERE id = :workoutId")
     suspend fun setInsight(workoutId: Long, insight: String)

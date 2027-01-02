@@ -6,6 +6,7 @@ import dev.saketanand.setwise.domain.model.CardioEntry
 import dev.saketanand.setwise.domain.model.CardioValues
 import dev.saketanand.setwise.domain.model.ExerciseSession
 import dev.saketanand.setwise.domain.model.FinishedWorkout
+import dev.saketanand.setwise.domain.model.FinishedWorkoutStamp
 import dev.saketanand.setwise.domain.model.LoggedSetRecord
 import dev.saketanand.setwise.domain.model.RemovedSet
 import dev.saketanand.setwise.domain.model.SetFact
@@ -31,6 +32,8 @@ open class StubWorkoutRepository : WorkoutRepository {
     override suspend fun renameWorkout(workoutId: Long, name: String) = Unit
     override fun observeWorkoutsWithoutCalories(): Flow<List<Long>> = flowOf(emptyList())
     override suspend fun setCalories(workoutId: Long, estimate: CalorieEstimate, source: String) = Unit
+    override fun observeFinishedStamps(): Flow<List<FinishedWorkoutStamp>> = flowOf(emptyList())
+    override suspend fun getFinishedContents(from: Instant): Map<Long, String> = emptyMap()
     override suspend fun setInsight(workoutId: Long, insight: String) = Unit
     override suspend fun logSets(workoutId: Long, workoutExerciseId: Long?, exerciseId: Long, sets: List<SetFact>, completedAt: Instant): Long =
         workoutExerciseId ?: 0
