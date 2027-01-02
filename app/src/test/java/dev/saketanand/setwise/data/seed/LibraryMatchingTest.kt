@@ -288,6 +288,15 @@ class LibraryMatchingTest {
         assertEquals("Bicep Curl (Cable - Straight Bar)", matched("cable curl bar", today = listOf("Bicep Curl (Cable - Rope)")))
         // One that doesn't say its attachment may have any.
         assertEquals("Lat Pulldown (Close Grip)", matched("lat pulldown bar", today = listOf("Lat Pulldown (Close Grip)")))
+        // Nor a special form of one that the library also has plain.
+        val singleLeg = listOf("Leg Extension (Single Leg)", "Leg Press (Single Leg)")
+        assertEquals("Leg Extension", matched("leg extension machine", today = singleLeg))
+        assertEquals("Leg Extension", matched("Leg Extension (Machine)", today = emptyList(), earlier = singleLeg))
+        assertEquals("Leg Extension", matched("leg extension machine", today = singleLeg, earlier = listOf("Leg Extension")))
+        assertEquals("Leg Press", matched("Leg Press (Machine)", today = singleLeg))
+        assertEquals("Leg Press", matched("Leg Press (Plate Loaded)", today = emptyList(), earlier = singleLeg))
+        assertEquals("Leg Press (Single Leg)", matched("single leg press machine", today = singleLeg))
+        assertEquals("Glute Bridge (Barbell)", matched("glute bridge bar", today = listOf("Glute Bridge (Barbell)"))) // only says with what
         // But an exercise's own name isn't another one that merely has its words.
         assertEquals("Chest Fly (Dumbbell)", matched("chest fly", today = emptyList(), earlier = listOf("Incline Chest Fly (Cable)")))
         assertEquals("Bench Press (Barbell)", matched("bench press", today = listOf("Incline Bench Press (Barbell)")))
