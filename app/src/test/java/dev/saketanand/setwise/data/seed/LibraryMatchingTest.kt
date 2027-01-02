@@ -96,6 +96,8 @@ class LibraryMatchingTest {
             "Row (Barbell)" to "Bent-over Row (Barbell)",
             "Dumbbell Row" to "Single-arm Row (Dumbbell)",
             "one arm row" to "Single-arm Row (Dumbbell)",
+            "one arm pulldown" to "Lat Pulldown (Single Arm)",
+            "one leg calf raise" to "Single-leg Calf Raise",
             "pulldown" to "Lat Pulldown (Wide Grip)",
             "rope pulldown" to "Straight-arm Pulldown (Rope)",
             "cable rope pulldown" to "Straight-arm Pulldown (Rope)",
@@ -153,6 +155,8 @@ class LibraryMatchingTest {
             "triceps pushdows" to "Triceps Pushdown (Cable - Straight Bar)",
             "db shrus" to "Shrug (Dumbbell)",
             "thrusers" to "Thruster",
+            "bent ove row" to "Bent-over Row (Barbell)", // over, not one
+            "hanging kne raise" to "Hanging Knee Raise",
         )
         assertEquals(expected, expected.mapValues { (typed, _) -> assistant.findMatch(ExerciseNames.soundAlikeFixed(typed, library), library)?.name })
     }

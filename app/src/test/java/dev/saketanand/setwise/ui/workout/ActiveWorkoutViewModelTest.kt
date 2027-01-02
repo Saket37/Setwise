@@ -664,6 +664,30 @@ class ActiveWorkoutViewModelTest {
     }
 
     @Test
+    fun `a line's second exercise is read once the first is added, and added on its own`() = runTest(dispatcher) {
+        val vm = viewModel()
+        val events = mutableListOf<ActiveWorkoutEvent>()
+        backgroundScope.launch { vm.events.collect { events += it } }
+
+        vm.onAction(ActiveWorkoutAction.OnQuickLogSubmit("bench 3x8 at 60 felt easy, treadmill 30 min"))
+        val first = vm.state.value.quickLog.preview!!
+        assertEquals(listOf("Bench Press", "felt easy", "treadmill 30 min"), listOf(first.exerciseName, first.unread, first.next))
+
+        vm.onAction(ActiveWorkoutAction.OnQuickLogConfirm)
+        assertEquals(listOf<ActiveWorkoutEvent>(ActiveWorkoutEvent.QuickLogAdded("treadmill 30 min")), events)
+        vm.onAction(ActiveWorkoutAction.OnQuickLogEdited("treadmill 30 min")) // as the bar says when it's filled
+        val second = vm.state.value.quickLog.preview!!
+        assertEquals("Treadmill" to null, second.exerciseName to second.next)
+        assertTrue(repository.cardio.isEmpty()) // nothing until confirmed
+
+        vm.onAction(ActiveWorkoutAction.OnQuickLogConfirm)
+        assertEquals(listOf(Triple(BENCH, 10L, List(3) { SetFact(60.0, 8, null) })), repository.loggedSets)
+        assertEquals(listOf(500L to CardioValues(1_800)), repository.cardio)
+        assertEquals(ActiveWorkoutEvent.QuickLogAdded(null), events.last())
+        assertEquals(null, vm.state.value.quickLog.preview)
+    }
+
+    @Test
     fun `a line it can't use says why, until it's changed`() = runTest(dispatcher) {
         val vm = viewModel()
 

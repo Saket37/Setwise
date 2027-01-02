@@ -177,4 +177,8 @@ data class QuickLogPreview(
     val cardio: CardioValues? = null,
     /** Read by the on-device model (the line had words the parser couldn't place). */
     val byModel: Boolean = false,
+    /** Words of the line that aren't in what's shown ("felt easy"). */
+    val unread: String? = null,
+    /** The rest of the line, about another exercise: read once this is added. */
+    val next: String? = null,
 )

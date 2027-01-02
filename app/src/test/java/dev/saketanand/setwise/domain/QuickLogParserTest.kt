@@ -17,7 +17,7 @@ class QuickLogParserTest {
 
     private fun check(text: String, phrase: String?, sets: List<SetFact>) {
         val parse = QuickLogParser.parse(text)
-        assertEquals(text, QuickLogParse(phrase, sets), parse)
+        assertEquals(text, QuickLogParse(phrase, sets, notInCardio = parse.notInCardio), parse)
         assertTrue(text, parse.isComplete)
     }
 
@@ -56,15 +56,15 @@ class QuickLogParserTest {
     @Test
     fun `cardio and same as last time`() {
         assertEquals(
-            QuickLogParse("treadmill", cardio = CardioValues(1_800, inclinePct = 6.0)),
+            QuickLogParse("treadmill", cardio = CardioValues(1_800, inclinePct = 6.0), notInSets = listOf("30 min", "6 % incline")),
             QuickLogParser.parse("treadmill 30 min 6% incline"),
         )
         assertEquals(
-            QuickLogParse("run", cardio = CardioValues(1_500, distanceKm = 5.0)),
+            QuickLogParse("run", cardio = CardioValues(1_500, distanceKm = 5.0), notInSets = listOf("5 km", "25 min")),
             QuickLogParser.parse("run 5 km in 25 minutes"),
         )
         assertEquals(
-            QuickLogParse("bike", cardio = CardioValues(1_200, level = 8)),
+            QuickLogParse("bike", cardio = CardioValues(1_200, level = 8), notInSets = listOf("20 min", "level 8")),
             QuickLogParser.parse("bike 20min level 8"),
         )
         assertEquals(QuickLogParse(null, sameAsLastTime = true), QuickLogParser.parse("same as last time"))
@@ -80,6 +80,36 @@ class QuickLogParserTest {
         check("ohp 40 for 6 twice", "ohp", kg(40.0, 6, 2))
         check("barbell curl 30 for 10 twice then 25 for 12", "barbell curl", kg(30.0, 10, 2) + kg(25.0, 12))
         check("squat 100 for 5 then 2 more sets of 5 at 105", "squat", kg(100.0, 5) + kg(105.0, 5, 2))
+    }
+
+    @Test
+    fun `what isn't used is named in the line's order`() {
+        val lift = QuickLogParser.parse("45 bench 3x8 at 60 in 10 min felt easy")
+        assertEquals(listOf("45", "felt", "easy"), lift.leftover)
+        assertEquals(listOf("45", "10 min", "felt", "easy"), lift.notInSets)
+
+        val cardio = QuickLogParser.parse("treadmill 5 min warm up, 20 min at 8 km/h, 5x30s sprints")
+        assertEquals(CardioValues(1_200, speedMinKmh = 8.0, speedMaxKmh = 8.0), cardio.cardio)
+        assertEquals(listOf("5 min", "warm", "up", "5 x 30 s", "sprints"), cardio.notInCardio)
+        assertEquals(listOf("5 min"), cardio.replaced)
+    }
+
+    @Test
+    fun `a hold's minutes as seconds`() {
+        val lines = mapOf(
+            "plank 3x2 min" to "plank 3x120 s",
+            "plank 1 min 30 sec, 45s" to "plank 90 s, 45s",
+            "plank 1 min, 45s" to "plank 60 s, 45s", // two holds
+            "plank 2 minutes and 15 seconds" to "plank 135 s",
+            "plank 1.5 min" to "plank 90 s",
+            "plank 1,5 min" to "plank 90 s",
+            "plank 3x1,5 min" to "plank 3x90 s",
+            "plank 3x1:30" to "plank 3x90 s",
+            "plank 1:30 min" to "plank 90 s",
+            "plank 45s" to "plank 45s",
+            "plank 2 minor slips" to "plank 2 minor slips",
+        )
+        assertEquals(lines, lines.mapValues { (line, _) -> QuickLogParser.minutesAsSeconds(line) })
     }
 
     @Test

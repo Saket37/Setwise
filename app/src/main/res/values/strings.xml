@@ -756,6 +756,10 @@
     <string name="quick_log_in_workout">in today\'s workout</string>
     <string name="quick_log_adds_exercise">adds it to this workout</string>
     <string name="quick_log_by_model">read on-device by Gemini Nano</string>
+    <!-- %1$s: words of the line that weren't used -->
+    <string name="quick_log_unread">Not read: “%1$s”</string>
+    <!-- %1$s: the rest of the line, about another exercise -->
+    <string name="quick_log_next">Next: “%1$s”</string>
     <string name="quick_log_edit">Edit</string>
     <plurals name="quick_log_add_sets">
         <item quantity="one">Add %d set</item>
