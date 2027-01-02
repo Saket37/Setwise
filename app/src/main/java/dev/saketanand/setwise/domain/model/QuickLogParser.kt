@@ -183,12 +183,13 @@ object QuickLogParser {
     fun withDigits(text: String): String {
         val words = text.lowercase(Locale.ROOT)
             .replace(Regex("\\b(${TENS.keys.joinToString("|")})-"), "$1 ") // sixty-five
+            .replace(Regex("\\b1[ -](?=(?:arm|leg|hand)\\b)"), "one ") // part of a name
             .trim()
             .split(Regex("\\s+"))
         val out = mutableListOf<String>()
         var i = 0
         while (i < words.size) {
-            val number = numberAt(words, i)
+            val number = if (words[i] == "one" && words.getOrNull(i + 1) in LIMBS) null else numberAt(words, i)
             if (number != null) {
                 val (value, end) = number
                 val neighbours = listOfNotNull(out.lastOrNull(), words.getOrNull(end))
@@ -307,6 +308,8 @@ object QuickLogParser {
         "", "warm", "up", "down", "back", "off", "top", "slow", "high", "low", "good", "cheat", "cluster", "rpe", "assisted", "unassisted",
         "each", "per", "side", "sides", "arm", "arms", "leg", "legs", "hand", "left", "right", "one", "single", "both",
         "close", "wide", "grip", "narrow", "front", "reverse", "seated", "standing", "lying", "straight", "bodyweight", "loaded", "handle", "angled", "rom",
+        "underhand", "knee", "bent", "over", "floor", "chest", "hip", "hanging", "inverted", "stiff", "supported", "upright", "rear", "power", "drag", "stationary",
+        "bumped",
         "barbell", "dumbbell", "dumbbells", "db", "dbs", "bb", "kb", "kettlebell", "machine", "cable", "smith", "bar", "ez", "rope", "band", "plate",
     )
 
@@ -323,6 +326,9 @@ object QuickLogParser {
         "kg", "kgs", "kilo", "kilos", "kilograms", "s", "sec", "secs", "second", "seconds", "min", "mins", "minute", "minutes",
         "km", "kms", "kilometers", "kilometres", "level", "percent", "%", "incline",
     )
+
+    /** "one arm row": a word, not a count. */
+    private val LIMBS = setOf("arm", "leg", "hand")
 
     /** "last one", "the one": a word, not a count. */
     private val NOT_A_COUNT = setOf("last", "the", "that", "this", "each", "every", "which")

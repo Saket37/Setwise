@@ -43,12 +43,13 @@ class QuickLogLinesTest {
             "with belt", "no belt", "assisted", "unassisted", "strict", "cheat",
             "bodyweight", "just bodyweight", "half reps", "top half", "full reps", "full rom", "pr", "best", "bad", "no", "once", "stop", "later",
             "touch and go", "with chains", "straps", "added weight", "higher weight", "two plates", "pin height", "single handle", "v bar", "plate loaded", "lying",
-            "pace", "rested", "raised", "pulled", "lower", "last",
+            "pace", "rested", "raised", "pulled", "lower", "last", "underhand", "knees", "on knees", "bent knees", "legs bent", "from the floor", "to chest", "stiff",
+            "hanging", "inverted", "supported", "upright", "power", "hip width", "over", "rear", "bumped",
         )
         val lines = said.flatMap { words ->
             listOf(
                 "bench press 3x8 at 60, $words 40 for 12", "lat pulldown 3x10 at 50 $words 2x10 at 40",
-                "pull ups 3x8 at 10, $words 2x10", "treadmill 30 min, $words 5 min",
+                "pull ups 3x8 at 10, $words 2x10", "treadmill 30 min, $words 5 min", "barbell row 3x8 at 60, $words 2x8 at 60", "push ups 3x10, $words 2x10",
             )
         }
         val split = lines.filter { next(it) != null }
@@ -62,9 +63,40 @@ class QuickLogLinesTest {
         assertEquals(listOf("Treadmill", CardioValues(1_800, distanceKm = 5.0), null, null), read("treadmill 5 km run 30 min"))
         assertEquals(listOf("Treadmill", CardioValues(1_800, inclinePct = 6.0), null, null), read("treadmill 30 min walk 6% incline"))
 
+        // Also with another exercise after it, which has a time of its own.
+        assertEquals(listOf("Treadmill", CardioValues(1_800, inclinePct = 6.0), null, "bike 20 min"), read("treadmill 30 min walk 6% incline, bike 20 min"))
+        assertEquals(listOf("Treadmill", CardioValues(1_800, inclinePct = 6.0), null, "plank 1 min"), read("treadmill 30 min walk 6% incline, plank 1 min"))
+
         assertEquals(listOf("Treadmill", CardioValues(1_800), null, "run 20 min"), read("treadmill 30 min, run 20 min"))
         assertEquals(listOf("Treadmill", CardioValues(1_800), null, "outdoor run 5 km"), read("treadmill 30 min, outdoor run 5 km"))
         assertEquals(listOf("Elliptical", CardioValues(1_200), null, "run 5 km"), read("elliptical 20 min, run 5 km"))
+    }
+
+    private suspend fun exercises(line: String): List<String> = buildList {
+        var rest: String? = line
+        while (rest != null) {
+            val result = interpreter.interpret(rest, emptyWorkout, null, emptyList(), library)
+            add((result as? QuickLogResult.Sets)?.target?.exercise?.name ?: (result as QuickLogResult.Cardio).target.exercise.name)
+            rest = (result as? QuickLogResult.Sets)?.next ?: (result as? QuickLogResult.Cardio)?.next
+        }
+    }
+
+    @Test
+    fun `incline alone is the first exercise's incline, if there's one`() = runTest {
+        assertEquals("incline push-up 2x10", next("push ups 3x10, incline 2x10"))
+        assertEquals(listOf("Push-up", "Incline Push-up"), exercises("push ups 3x10, incline 2x10"))
+        assertEquals(listOf("Push-up", "Incline Push-up", "Decline Push-up"), exercises("push ups 3x10, incline 2x10, decline 2x8"))
+        assertEquals(listOf("Bench Press (Dumbbell)", "Incline Bench Press (Dumbbell)"), exercises("db bench 3x8 at 30, incline 3x8 at 25"))
+        assertEquals(listOf("Bicep Curl (Barbell)", "Incline Curl (Dumbbell)"), exercises("curl 3x10 at 30, incline 3x10 at 10"))
+        assertEquals(listOf("Back Squat (Barbell)", "Incline Bench Press (Barbell)"), exercises("squat 3x5 at 100, incline 3x8 at 50"))
+    }
+
+    @Test
+    fun `one arm row keeps its one, and a hold keeps its time`() = runTest {
+        assertEquals("one arm row 3x10 at 30", next("bench 3x8 at 60, one arm row 3x10 at 30"))
+        assertEquals("one arm row 3x10 at 30", next("bench 3x8 at 60, 1 arm row 3x10 at 30"))
+        assertEquals(listOf("Bench Press (Barbell)", "Single-arm Row (Dumbbell)"), exercises("bench 3x8 at 60, one arm row 3x10 at 30"))
+        assertEquals("bike 5 km", next("plank 2 min, bike 5 km"))
     }
 
     @Test

@@ -11,7 +11,6 @@ import dev.saketanand.setwise.domain.model.QuickLogParse
 import dev.saketanand.setwise.domain.model.QuickLogParser
 import dev.saketanand.setwise.domain.model.SetFact
 import dev.saketanand.setwise.domain.model.WorkoutSession
-import dev.saketanand.setwise.domain.model.namesAnExercise
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -95,47 +94,14 @@ class QuickLogInterpreter(
         // Spoken numbers as digits, so the model's numbers can be checked against the line's.
         val line = QuickLogParser.withDigits(text)
         // Code alone says where the line goes on to another exercise: no model call per word.
-        val exerciseOf: suspend (String) -> Exercise? = { codeOnly.target(it, session, null, recent, library)?.exercise }
-        val (first, next) = QuickLogParser.splits(line).firstOrNull { split ->
-            val (before, after) = split.toList().map { QuickLogParser.parse(it) }
-            isAboutOneExercise(before, exerciseOf) && isForAnother(after, library, exerciseOf) && !isOneCardioEntry(before, after, exerciseOf)
-        } ?: (line to null)
+        val splitter = QuickLogSplitter(library) { codeOnly.target(it, session, null, recent, library)?.exercise }
+        val (first, next) = splitter.split(line)
         return when (val result = read(first, session, openWorkoutExerciseId, recent, library)) {
-            is QuickLogResult.Sets -> result.copy(next = next)
+            is QuickLogResult.Sets -> result.copy(next = next?.let { splitter.afterExercise(it, result.target.exercise) })
             is QuickLogResult.Cardio -> result.copy(next = next)
             // Its exercise is picked first; then the sets, and what comes after them.
             is QuickLogResult.NotUnderstood -> result.copy(rest = result.rest?.let { listOfNotNull(it, next).joinToString(" ") })
         }
-    }
-
-    /** Numbers alone are only sets for a bodyweight exercise: "pull ups 10, 8", but not the "45" of "db 45 bench 3x8". */
-    private suspend fun isAboutOneExercise(first: QuickLogParse, exerciseOf: suspend (String) -> Exercise?): Boolean =
-        first.hasSomething || first.exercisePhrase?.let { exerciseOf(it) }?.type == ExerciseType.BODYWEIGHT
-
-    /** It names an exercise, and has something to log for one of its kind. */
-    private suspend fun isForAnother(next: QuickLogParse, library: List<Exercise>, exerciseOf: suspend (String) -> Exercise?): Boolean {
-        val phrase = next.exercisePhrase ?: return false
-        if (!namesAnExercise(phrase, QuickLogParser.nameWords(phrase), library)) return false
-        return when (exerciseOf(phrase)?.type) {
-            null -> false
-            ExerciseType.CARDIO -> next.cardio != null
-            ExerciseType.BODYWEIGHT -> next.hasNumbers
-            ExerciseType.STRENGTH -> next.sets.isNotEmpty() || next.sameAsLastTime
-        }
-    }
-
-    /**
-     * "30 min treadmill 6% incline": what's before the name is that entry's too. So is "run 30 min" after
-     * "treadmill 5 km". Not what's given twice, or another exercise's before it.
-     */
-    private suspend fun isOneCardioEntry(first: QuickLogParse, next: QuickLogParse, exerciseOf: suspend (String) -> Exercise?): Boolean {
-        val before = first.cardio ?: return false
-        val after = next.cardio ?: return false
-        if (next.exercisePhrase?.let { exerciseOf(it) }?.type != ExerciseType.CARDIO) return false
-        val name = first.exercisePhrase ?: first.leftover.joinToString(" ").ifEmpty { return true }
-        val named = exerciseOf(name)
-        val onlySaysHow = named?.isTreadmill == true && next.exercisePhrase.split(" ").all { it in MOVING }
-        return (named?.type != ExerciseType.CARDIO || onlySaysHow) && !before.saysSameAs(after)
     }
 
     private suspend fun read(line: String, session: WorkoutSession, openId: Long?, recent: List<Exercise>, library: List<Exercise>): QuickLogResult {
@@ -314,16 +280,6 @@ private val ABOUT_WHICH_SET = setOf(
 )
 
 private fun List<String>.asText(): String? = joinToString(" ").ifEmpty { null }
-
-/** On a treadmill, how it was used; otherwise an exercise of its own. */
-private val MOVING = setOf("run", "running", "walk", "walking", "jog", "jogging")
-
-private val Exercise.isTreadmill get() = "treadmill" in ExerciseNames.words(name)
-
-/** Both give a time, or a distance, …: two entries, not one. */
-private fun CardioValues.saysSameAs(other: CardioValues): Boolean =
-    listOf(durationSec to other.durationSec, distanceKm to other.distanceKm, inclinePct to other.inclinePct, speedMinKmh to other.speedMinKmh, level to other.level)
-        .any { (mine, others) -> mine != null && others != null }
 
 /** For what code decides alone. */
 private object NoModel : OnDeviceModel {
