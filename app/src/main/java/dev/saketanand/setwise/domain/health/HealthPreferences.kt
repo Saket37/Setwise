@@ -15,6 +15,8 @@ interface HealthPreferences {
     /** Only workouts from then on are saved ([HealthFeature.SaveWorkouts]). */
     suspend fun setSavingSince(since: Instant)
 
+    suspend fun setLastBodyWeightAt(at: Instant)
+
     /** What's in Health Connect, by workout id. */
     suspend fun savedWorkouts(): Map<Long, SavedWorkout>
 
@@ -26,6 +28,8 @@ interface HealthPreferences {
 data class HealthSettings(
     val on: Set<HealthFeature> = emptySet(),
     val savingSince: Instant? = null,
+    /** When the last body weight taken over was measured: only newer ones are. */
+    val lastBodyWeightAt: Instant? = null,
 )
 
 /**

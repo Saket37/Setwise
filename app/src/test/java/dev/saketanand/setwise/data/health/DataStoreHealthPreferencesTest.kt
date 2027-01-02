@@ -32,11 +32,12 @@ class DataStoreHealthPreferencesTest {
     @Test
     fun `switches and times are kept, each on its own`() = runTest {
         preferences.setOn(HealthFeature.SaveWorkouts, true)
-        preferences.setSavingSince(Instant.ofEpochMilli(5))
-        assertEquals(HealthSettings(setOf(HealthFeature.SaveWorkouts), Instant.ofEpochMilli(5)), preferences.settings.first())
-
+        preferences.setOn(HealthFeature.BodyWeight, true)
         preferences.setOn(HealthFeature.SaveWorkouts, false)
-        assertEquals(HealthSettings(emptySet(), Instant.ofEpochMilli(5)), preferences.settings.first())
+        preferences.setSavingSince(Instant.ofEpochMilli(5))
+        preferences.setLastBodyWeightAt(Instant.ofEpochMilli(7))
+
+        assertEquals(HealthSettings(setOf(HealthFeature.BodyWeight), Instant.ofEpochMilli(5), Instant.ofEpochMilli(7)), preferences.settings.first())
     }
 
     @Test
@@ -53,11 +54,11 @@ class DataStoreHealthPreferencesTest {
     @Test
     fun `what a newer version wrote is skipped`() = runTest {
         dataStore.edit {
-            it[stringSetPreferencesKey("on")] = setOf("SaveWorkouts", "Sleep")
+            it[stringSetPreferencesKey("on")] = setOf("HeartRate", "Sleep")
             it[stringPreferencesKey("workout_1")] = "something else"
             it[stringPreferencesKey("workout_x")] = "1|2|id"
         }
-        assertEquals(setOf(HealthFeature.SaveWorkouts), preferences.settings.first().on)
+        assertEquals(setOf(HealthFeature.HeartRate), preferences.settings.first().on)
         assertEquals(emptyMap<Long, SavedWorkout>(), preferences.savedWorkouts())
     }
 }

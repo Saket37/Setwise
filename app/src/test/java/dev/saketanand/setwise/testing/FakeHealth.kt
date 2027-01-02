@@ -1,5 +1,6 @@
 package dev.saketanand.setwise.testing
 
+import dev.saketanand.setwise.domain.health.BodyWeightReading
 import dev.saketanand.setwise.domain.health.HealthAvailability
 import dev.saketanand.setwise.domain.health.HealthFeature
 import dev.saketanand.setwise.domain.health.HealthPreferences
@@ -19,6 +20,7 @@ class FakeHealthStore(
 ) : HealthStore {
     val workouts = mutableMapOf<String, WorkoutToSave>()
     var heartRate: List<List<HeartRateReading>> = emptyList()
+    var bodyWeight: BodyWeightReading? = null
 
     /** Thrown by the next calls, e.g. Health Connect updating itself. */
     var failure: Exception? = null
@@ -52,6 +54,11 @@ class FakeHealthStore(
         return heartRate.map { source -> source.filter { it.at >= from && it.at < to } }
     }
 
+    override suspend fun latestBodyWeight(since: Instant): BodyWeightReading? {
+        check(HealthFeature.BodyWeight)
+        return bodyWeight?.takeIf { it.at > since }
+    }
+
     private fun check(feature: HealthFeature) {
         failure?.let { throw it }
         if (feature !in allowed) throw SecurityException("not allowed")
@@ -65,6 +72,7 @@ class FakeHealthPreferences(initial: HealthSettings = HealthSettings()) : Health
     override suspend fun setOn(feature: HealthFeature, on: Boolean) =
         settings.update { it.copy(on = if (on) it.on + feature else it.on - feature) }
     override suspend fun setSavingSince(since: Instant) = settings.update { it.copy(savingSince = since) }
+    override suspend fun setLastBodyWeightAt(at: Instant) = settings.update { it.copy(lastBodyWeightAt = at) }
     override suspend fun savedWorkouts(): Map<Long, SavedWorkout> = saved.toMap()
     override suspend fun remember(workoutId: Long, saved: SavedWorkout) {
         this.saved[workoutId] = saved

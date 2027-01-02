@@ -7,8 +7,10 @@ import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
+import dev.saketanand.setwise.domain.health.BodyWeightReading
 import dev.saketanand.setwise.domain.health.HealthAvailability
 import dev.saketanand.setwise.domain.health.HealthFeature
 import dev.saketanand.setwise.domain.health.HealthStore
@@ -38,6 +40,7 @@ class HealthConnectStore(
             HealthPermission.getWritePermission(TotalCaloriesBurnedRecord::class),
         )
         HealthFeature.HeartRate -> setOf(HealthPermission.getReadPermission(HeartRateRecord::class))
+        HealthFeature.BodyWeight -> setOf(HealthPermission.getReadPermission(WeightRecord::class))
     }
 
     override suspend fun allowed(): Set<HealthFeature> {
@@ -81,4 +84,10 @@ class HealthConnectStore(
         /** How long before the workout a watch's session may have begun. */
         val LONGEST_RECORD: Duration = Duration.ofHours(6)
     }
+
+    override suspend fun latestBodyWeight(since: Instant): BodyWeightReading? = connect()
+        // Newest first, in case there's more than a page.
+        .readRecords(ReadRecordsRequest(WeightRecord::class, TimeRangeFilter.after(since), ascendingOrder = false))
+        .records.maxByOrNull { it.time }
+        ?.let { BodyWeightReading(it.time, it.weight.inKilograms) }
 }

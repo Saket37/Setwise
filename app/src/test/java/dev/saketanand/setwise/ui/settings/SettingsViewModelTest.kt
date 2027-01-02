@@ -168,10 +168,10 @@ class SettingsViewModelTest {
         HealthFeature.entries.forEach { vm.onAction(SettingsAction.OnHealthSwitch(it, on = true)) }
         assertEquals(HealthFeature.entries.toSet(), vm.state.value.health.active)
 
-        health.allowed = setOf(HealthFeature.SaveWorkouts)
+        health.allowed = setOf(HealthFeature.BodyWeight)
         vm.onAction(SettingsAction.OnScreenResumed)
-        assertEquals(setOf(HealthFeature.SaveWorkouts), vm.state.value.health.active)
-        assertEquals(setOf(HealthFeature.HeartRate), vm.state.value.health.blocked)
+        assertEquals(setOf(HealthFeature.BodyWeight), vm.state.value.health.active)
+        assertEquals(setOf(HealthFeature.SaveWorkouts, HealthFeature.HeartRate), vm.state.value.health.blocked)
 
         health.allowed = HealthFeature.entries.toSet()
         vm.onAction(SettingsAction.OnScreenResumed)

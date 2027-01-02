@@ -6,13 +6,16 @@ import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.testing.FakeHealthConnectClient
 import androidx.health.connect.client.testing.FakePermissionController
 import androidx.health.connect.client.time.TimeRangeFilter
+import androidx.health.connect.client.units.Mass
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.saketanand.setwise.domain.health.BodyWeightReading
 import dev.saketanand.setwise.domain.health.HealthFeature
 import dev.saketanand.setwise.domain.health.WorkoutToSave
 import dev.saketanand.setwise.domain.model.CardioValues
@@ -185,10 +188,11 @@ class HealthConnectStoreTest {
         assertEquals(emptySet<HealthFeature>(), store.allowed())
 
         permissions.grantPermission(HealthPermission.getWritePermission(ExerciseSessionRecord::class))
-        assertEquals(emptySet<HealthFeature>(), store.allowed())
+        permissions.grantPermission(HealthPermission.getReadPermission(WeightRecord::class))
+        assertEquals(setOf(HealthFeature.BodyWeight), store.allowed())
 
         permissions.grantPermission(HealthPermission.getWritePermission(TotalCaloriesBurnedRecord::class))
-        assertEquals(setOf(HealthFeature.SaveWorkouts), store.allowed())
+        assertEquals(setOf(HealthFeature.SaveWorkouts, HealthFeature.BodyWeight), store.allowed())
     }
 
     @Test
@@ -222,6 +226,16 @@ class HealthConnectStoreTest {
 
         assertEquals(start to end.minusSeconds(60), readings.first().at to readings.last().at)
         assertEquals(60, readings.size)
+    }
+
+    @Test
+    fun `the newest body weight is read`() = runTest {
+        assertEquals(null, store.latestBodyWeight(start.minusSeconds(86_400)))
+        val scale = Metadata.autoRecorded(Device(Device.TYPE_SCALE))
+        client.insertRecords(listOf(10L to 70.0, 30L to 71.5, 20L to 72.0).map { (at, kg) -> WeightRecord(start.plusSeconds(at), null, Mass.kilograms(kg), scale) })
+
+        assertEquals(BodyWeightReading(start.plusSeconds(30), 71.5), store.latestBodyWeight(start))
+        assertEquals(null, store.latestBodyWeight(start.plusSeconds(60)))
     }
 
     private var clock = 1L

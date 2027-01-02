@@ -22,6 +22,7 @@ class DataStoreHealthPreferences(private val dataStore: DataStore<Preferences>) 
         HealthSettings(
             on = prefs[ON].orEmpty().mapNotNull { name -> HealthFeature.entries.firstOrNull { it.name == name } }.toSet(),
             savingSince = prefs[SAVING_SINCE]?.let(Instant::ofEpochMilli),
+            lastBodyWeightAt = prefs[LAST_BODY_WEIGHT_AT]?.let(Instant::ofEpochMilli),
         )
     }
 
@@ -31,6 +32,10 @@ class DataStoreHealthPreferences(private val dataStore: DataStore<Preferences>) 
 
     override suspend fun setSavingSince(since: Instant) {
         dataStore.edit { it[SAVING_SINCE] = since.toEpochMilli() }
+    }
+
+    override suspend fun setLastBodyWeightAt(at: Instant) {
+        dataStore.edit { it[LAST_BODY_WEIGHT_AT] = at.toEpochMilli() }
     }
 
     override suspend fun savedWorkouts(): Map<Long, SavedWorkout> = dataStore.data.first().asMap().mapNotNull { (key, value) ->
@@ -54,6 +59,7 @@ class DataStoreHealthPreferences(private val dataStore: DataStore<Preferences>) 
         const val WORKOUT = "workout_"
         val ON = stringSetPreferencesKey("on")
         val SAVING_SINCE = longPreferencesKey("saving_since")
+        val LAST_BODY_WEIGHT_AT = longPreferencesKey("last_body_weight_at")
         fun workoutKey(id: Long) = stringPreferencesKey("$WORKOUT$id")
     }
 }
