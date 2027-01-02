@@ -45,6 +45,7 @@ import dev.saketanand.setwise.domain.ai.WorkoutImporter
 import dev.saketanand.setwise.domain.ai.WorkoutInsightWriter
 import dev.saketanand.setwise.domain.health.HealthPreferences
 import dev.saketanand.setwise.domain.health.HealthStore
+import dev.saketanand.setwise.domain.health.HealthSwitches
 import dev.saketanand.setwise.domain.health.HealthSync
 import dev.saketanand.setwise.domain.repository.BackupRepository
 import dev.saketanand.setwise.domain.repository.BodyRepository
@@ -125,6 +126,7 @@ val appModule = module {
         )
     }
     singleOf(::HealthSync)
+    singleOf(::HealthSwitches)
 
     single<NotificationPermission> { AndroidNotificationPermission(androidContext()) }
     single { RestTimerCoordinator(androidContext(), get(), get(), get(), get(), get(), CoroutineScope(SupervisorJob() + get<CoroutineDispatcher>(MainDispatcher))) } bind

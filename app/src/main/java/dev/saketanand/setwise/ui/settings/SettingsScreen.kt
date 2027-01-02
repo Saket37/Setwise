@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -24,6 +25,8 @@ import dev.saketanand.setwise.R
 import dev.saketanand.setwise.domain.ai.DownloadFailure
 import dev.saketanand.setwise.domain.ai.DownloadState
 import dev.saketanand.setwise.domain.ai.ModelAvailability
+import dev.saketanand.setwise.domain.health.HealthAvailability
+import dev.saketanand.setwise.domain.health.HealthFeature
 import dev.saketanand.setwise.domain.model.DayCheckIn
 import dev.saketanand.setwise.domain.model.Sex
 import dev.saketanand.setwise.domain.model.UserSettings
@@ -67,6 +70,8 @@ fun SettingsScreenRoot(
         viewModel.onAction(SettingsAction.OnScreenResumed)
         onPauseOrDispose { }
     }
+    AskForHealthPermissions(viewModel.events, onAnswer = { viewModel.onAction(SettingsAction.OnHealthPermissionsAnswered(it)) })
+    val context = LocalContext.current
     val openBody = dropUnlessResumed(block = onOpenBody)
     val openImport = dropUnlessResumed(block = onOpenImport)
     val filePickers = rememberBackupFilePickers(today = LocalDate::now, onAction = viewModel::onAction)
@@ -78,6 +83,10 @@ fun SettingsScreenRoot(
             when (action) {
                 SettingsAction.OnBodyCompositionClick -> openBody()
                 SettingsAction.OnImportClick -> openImport()
+                SettingsAction.OnOpenHealthConnect -> {
+                    viewModel.onAction(SettingsAction.OnDismissEditor)
+                    openHealthConnect(context, uiState.health.availability)
+                }
                 SettingsAction.OnExportBackupClick -> saveBackup()
                 SettingsAction.OnRestoreBackupClick -> restoreBackup()
                 else -> viewModel.onAction(action)
@@ -87,8 +96,8 @@ fun SettingsScreenRoot(
 }
 
 /**
- * Design "Settings": what onboarding asked, editable. (Rest timer, on-device AI, connected apps
- * and data sections come with their features.)
+ * Design "Settings": what onboarding asked, editable; then the rest timer, Health Connect
+ * ([HealthGroup]), importing, and the on-device model.
  */
 @Composable
 fun SettingsScreen(
@@ -197,6 +206,7 @@ fun SettingsScreen(
                 showDivider = false,
             )
         }
+        HealthGroup(health = uiState.health, onAction = onAction)
         SetwiseSettingsGroup(title = stringResource(R.string.settings_data)) {
             SetwiseSettingsRow(
                 label = stringResource(R.string.import_title),
@@ -276,6 +286,7 @@ fun SettingsScreen(
             onDismiss = { onAction(SettingsAction.OnDismissEditor) },
             onRemove = uiState.sex?.let { { onAction(SettingsAction.OnRemoveProfileValue(editor)) } },
         )
+        is SettingsEditor.HealthNotAllowed -> HealthNotAllowedDialog(feature = editor.feature, onAction = onAction)
         null -> Unit
     }
 }
@@ -345,7 +356,7 @@ private fun TrainingDaysDialog(selected: ImmutableSet<DayOfWeek>, noFixedDays: B
 }
 
 @Composable
-private fun DialogButton(text: Int, onClick: () -> Unit) {
+internal fun DialogButton(text: Int, onClick: () -> Unit) {
     SetwiseButton(text = stringResource(text), onClick = onClick, style = SetwiseButtonStyle.Text, size = SetwiseButtonSize.Medium)
 }
 
@@ -368,6 +379,10 @@ internal val SampleSettingsState = SettingsUiState(
     isLoading = false,
     bodyWeightKg = 72.5,
     trainingDays = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY),
+    health = HealthUi(
+        availability = HealthAvailability.Available,
+        active = setOf(HealthFeature.SaveWorkouts),
+    ),
 )
 
 private fun Sex.labelRes() = when (this) {

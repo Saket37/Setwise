@@ -7,6 +7,7 @@ import dev.saketanand.setwise.domain.ai.DownloadState
 import dev.saketanand.setwise.domain.ai.ModelAvailability
 import dev.saketanand.setwise.domain.ai.ModelDownloader
 import dev.saketanand.setwise.domain.ai.OnDeviceModel
+import dev.saketanand.setwise.domain.health.HealthSwitches
 import dev.saketanand.setwise.domain.model.Backup
 import dev.saketanand.setwise.domain.model.BackupException
 import dev.saketanand.setwise.domain.model.BodyRules
@@ -21,11 +22,14 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -38,10 +42,14 @@ class SettingsViewModel(
     private val downloader: ModelDownloader,
     private val dateProvider: DateProvider,
     bodyRepository: BodyRepository,
+    private val healthSwitches: HealthSwitches,
     private val backupRepository: BackupRepository,
     /** Outlives the screen: a backup started is finished, or it would leave an empty file behind. */
     private val writeScope: CoroutineScope,
 ) : ViewModel() {
+
+    private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
+    val events: Flow<SettingsEvent> = eventChannel.receiveAsFlow()
 
     private val editor = MutableStateFlow<SettingsEditor?>(null)
     private val backup = MutableStateFlow<BackupUi>(BackupUi.Idle)
@@ -56,8 +64,8 @@ class SettingsViewModel(
         editor,
         ai,
         bodyRepository.observeMeasurements(),
-        backup,
-    ) { settings, editor, ai, body, backup ->
+        healthSwitches.state,
+    ) { settings, editor, ai, body, health ->
         val today = dateProvider.now().atZone(dateProvider.zone).toLocalDate()
         SettingsUiState(
             isLoading = false,
@@ -79,9 +87,14 @@ class SettingsViewModel(
                 settings.weeklySummaryDismissedWeek == WeeklySummaryRules.lastWeekStart(dateProvider.now().atZone(dateProvider.zone).toLocalDate()),
             editor = editor,
             ai = ai,
-            backup = backup,
+            health = HealthUi(
+                availability = health?.availability,
+                active = health?.active.orEmpty(),
+                blocked = health?.blocked.orEmpty(),
+            ),
         )
     }
+        .combine(backup) { settings, backup -> settings.copy(backup = backup) }
         .catch { e ->
             Log.e(TAG, "Loading settings failed", e)
             emit(SettingsUiState(isLoading = false))
@@ -128,7 +141,7 @@ class SettingsViewModel(
                     }
                 }
             }
-            SettingsAction.OnBodyCompositionClick, SettingsAction.OnImportClick,
+            SettingsAction.OnBodyCompositionClick, SettingsAction.OnImportClick, SettingsAction.OnOpenHealthConnect,
             SettingsAction.OnExportBackupClick, SettingsAction.OnRestoreBackupClick,
             -> Unit
             is SettingsAction.OnBackupFileCreated -> runBackup(BackupUi.Saving) { BackupUi.Saved(backupRepository.export(action.uri)) }
@@ -141,7 +154,7 @@ class SettingsViewModel(
                 val chosen = backupToRestore ?: return
                 backupToRestore = null
                 runBackup(BackupUi.Restoring) {
-                    backupRepository.restore(chosen)
+                    healthSwitches.whileHistoryIsReplaced { backupRepository.restore(chosen) }
                     BackupUi.Restored(chosen.summary)
                 }
             }
@@ -178,7 +191,21 @@ class SettingsViewModel(
             is SettingsAction.OnAskAboutUnloggedDaysChange -> save { userSettings.setAskAboutUnloggedDays(action.ask) }
 
             SettingsAction.OnDownloadModelClick -> if (state.value.ai.canDownload) downloader.start()
-            SettingsAction.OnScreenResumed -> refreshModel()
+            SettingsAction.OnScreenResumed -> {
+                refreshModel()
+                save { healthSwitches.check() }
+            }
+
+            is SettingsAction.OnHealthSwitch -> save {
+                if (!action.on) {
+                    healthSwitches.turnOff(action.feature)
+                } else if (!healthSwitches.turnOn(action.feature)) {
+                    eventChannel.send(SettingsEvent.AskForHealthPermissions(action.feature, healthSwitches.permissionsFor(action.feature)))
+                }
+            }
+            is SettingsAction.OnHealthPermissionsAnswered -> save {
+                if (!healthSwitches.turnOn(action.feature)) editor.value = SettingsEditor.HealthNotAllowed(action.feature)
+            }
 
             SettingsAction.OnDismissEditor -> editor.value = null
         }
