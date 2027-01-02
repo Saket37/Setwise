@@ -243,6 +243,17 @@ class LibraryMatchingTest {
     }
 
     @Test
+    fun `a name without its variant is the variant they do`() = runTest {
+        val names = library.map { it.name }.toSet()
+        val wrong = library.filter { it.name.substringBefore(" (") !in names }.mapNotNull { exercise ->
+            val typed = exercise.name.substringBefore(" (").lowercase()
+            val found = assistant.findMatch(typed, listOf(listOf(exercise)), library)
+            if (found == exercise) null else "$typed, doing ${exercise.name} → ${found?.name}"
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    @Test
     fun `a name that could mean several is the one they've done`() = runTest {
         fun exercise(name: String) = library.first { it.name == name }
         suspend fun matched(typed: String, today: List<String>, earlier: List<String> = emptyList()) =
@@ -253,7 +264,15 @@ class LibraryMatchingTest {
         assertEquals("Leg Press", matched("press", today = listOf("Leg Press"), earlier = listOf("Shoulder Press (Machine)")))
         assertEquals("Chest Fly (Cable)", matched("chest fly", today = emptyList(), earlier = listOf("Chest Fly (Cable)")))
         assertEquals("Hammer Curl (Dumbbell)", matched("curl", today = emptyList(), earlier = listOf("Hammer Curl (Dumbbell)")))
-        assertEquals("Lat Pulldown (Close Grip)", matched("lat pulldown", today = listOf("Lat Pulldown (Close Grip)")))
+        // Today's before an earlier one that fits better.
+        assertEquals("Hammer Curl (Dumbbell)", matched("curl", today = listOf("Hammer Curl (Dumbbell)"), earlier = listOf("Bicep Curl (Barbell)")))
+        assertEquals("Back Squat (Barbell)", matched("squat", today = listOf("Back Squat (Barbell)"), earlier = listOf("Bodyweight Squat")))
+        assertEquals("Romanian Deadlift (Barbell)", matched("deadlift", today = listOf("Romanian Deadlift (Barbell)"), earlier = listOf("Deadlift (Barbell)")))
+        assertEquals("Lat Pulldown (Close Grip)", matched("lat pulldown", today = listOf("Lat Pulldown (Close Grip)"), earlier = listOf("Lat Pulldown (Wide Grip)")))
+        val bothGrips = listOf("Lat Pulldown (Close Grip)", "Lat Pulldown (Wide Grip)")
+        assertEquals("Lat Pulldown (Wide Grip)", matched("lat pulldown", today = emptyList(), earlier = bothGrips)) // the usual one
+        assertEquals("Seated Cable Row (Wide Bar)", matched("seated row", today = listOf("Seated Cable Row (Wide Bar)")))
+        assertEquals("Seated Row (Machine)", matched("seated row machine", today = listOf("Seated Cable Row (Wide Bar)")))
         // But an exercise's own name isn't another one that merely has its words.
         assertEquals("Chest Fly (Dumbbell)", matched("chest fly", today = emptyList(), earlier = listOf("Incline Chest Fly (Cable)")))
         assertEquals("Bench Press (Barbell)", matched("bench press", today = listOf("Incline Bench Press (Barbell)")))
@@ -261,6 +280,7 @@ class LibraryMatchingTest {
         // A pec deck is a machine, so it isn't the fly they do with something else.
         assertEquals("Chest Fly (Machine)", matched("pec deck", today = listOf("Chest Fly (Dumbbell)")))
         assertEquals("Rear Delt Fly (Machine)", matched("reverse pec deck", today = emptyList(), earlier = listOf("Rear Delt Fly (Cable)")))
+        assertEquals("Overhead Press (Barbell)", matched("overhead press", today = emptyList(), earlier = listOf("Seated Overhead Press (Barbell)")))
         // Nor is the barbell one the EZ bar's.
         assertEquals("Preacher Curl (EZ Bar)", matched("ez preacher curl", today = listOf("Preacher Curl (Barbell)")))
         // Someone's own exercise with the library's name: theirs.
