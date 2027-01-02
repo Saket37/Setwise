@@ -1,6 +1,9 @@
 package dev.saketanand.setwise.domain.model
 
+import kotlinx.serialization.Serializable
+
 /** A body check's values beyond the basic five: what a full report (InBody) prints. */
+@Serializable
 data class ReportDetails(
     val fatMassKg: Double? = null,
     val fatFreeMassKg: Double? = null,
@@ -26,6 +29,7 @@ data class ReportDetails(
 enum class BodyMetric { Weight, Muscle, FatMass, BodyWater, FatFreeMass, Bmi, BodyFat, WaistHip, Visceral, Bmr }
 
 /** A report's normal range; one end may be open ("below 10"). */
+@Serializable
 data class NormalRange(val low: Double?, val high: Double?) {
     fun rate(value: Double): Rating = when {
         low != null && value < low -> Rating.Under
@@ -40,6 +44,7 @@ enum class Rating { Under, Normal, Over }
 enum class BodySegment { RightArm, LeftArm, Trunk, RightLeg, LeftLeg }
 
 /** One body segment's lean and fat, each with the report's rating. */
+@Serializable
 data class SegmentValues(
     val segment: BodySegment,
     val leanKg: Double? = null,

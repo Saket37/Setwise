@@ -45,10 +45,11 @@ import dev.saketanand.setwise.util.toClockLabel
 import dev.saketanand.setwise.util.toShortTimeLabel
 import java.text.NumberFormat
 import kotlin.math.roundToLong
+import kotlin.time.Duration
 import kotlinx.collections.immutable.ImmutableList
 
 /**
- * 2 × 2 tiles: Duration, Volume, Sets, and Calories: the estimate, "Add your weight" (tap)
+ * 2 × 2 tiles: Duration, Volume (only cardio: distance), Sets (time on cardio), and Calories: the estimate, "Add your weight" (tap)
  * when there's no body weight, else "Estimating…" while it's worked out, so the tile keeps its
  * place (#141).
  */
@@ -59,15 +60,25 @@ fun SummaryStats(uiState: WorkoutSummaryUiState, onAddBodyWeight: () -> Unit, mo
         // IntrinsicSize.Min + fillMaxHeight: both tiles in a row get the taller one's height.
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SummaryTile(stringResource(R.string.stat_duration), uiState.duration.toClockLabel(), modifier = tile.weight(1f))
-            SummaryTile(
-                label = stringResource(R.string.stat_volume),
-                value = NumberFormat.getIntegerInstance().format(uiState.volumeKg.roundToLong()),
-                unit = stringResource(R.string.unit_kg),
-                modifier = tile.weight(1f),
-            )
+            if (uiState.cardioOnly != null) {
+                // Without one (a stair climber), how many exercises.
+                DistanceOrExercisesTile(uiState.cardioOnly, uiState.exerciseCount, modifier = tile.weight(1f))
+            } else {
+                SummaryTile(
+                    label = stringResource(R.string.stat_volume),
+                    value = NumberFormat.getIntegerInstance().format(uiState.volumeKg.roundToLong()),
+                    unit = stringResource(R.string.unit_kg),
+                    modifier = tile.weight(1f),
+                )
+            }
         }
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SummaryTile(stringResource(R.string.stat_sets), uiState.completedSets.toString(), modifier = tile.weight(1f))
+            if (uiState.cardioOnly != null) {
+                val time = if (uiState.cardioOnly.time > Duration.ZERO) uiState.cardioOnly.time.toClockLabel() else "–"
+                SummaryTile(stringResource(R.string.stat_cardio), time, modifier = tile.weight(1f))
+            } else {
+                SummaryTile(stringResource(R.string.stat_sets), uiState.completedSets.toString(), modifier = tile.weight(1f))
+            }
             if (uiState.caloriesKcal != null) {
                 SummaryTile(
                     label = stringResource(R.string.stat_calories),
@@ -77,6 +88,7 @@ fun SummaryStats(uiState: WorkoutSummaryUiState, onAddBodyWeight: () -> Unit, mo
                     caption = when (uiState.caloriesSource) {
                         CaloriesSourceUi.OnDevice -> stringResource(R.string.calories_by_model)
                         CaloriesSourceUi.Formula -> stringResource(R.string.calories_by_formula)
+                        CaloriesSourceUi.HeartRate -> stringResource(R.string.calories_by_heart_rate)
                         null -> null
                     },
                 )
@@ -101,6 +113,16 @@ fun SummaryStats(uiState: WorkoutSummaryUiState, onAddBodyWeight: () -> Unit, mo
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun DistanceOrExercisesTile(cardio: CardioTotalsUi, exerciseCount: Int, modifier: Modifier = Modifier) {
+    if (cardio.distanceKm > 0) {
+        val distance = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 2 }.format(cardio.distanceKm)
+        SummaryTile(stringResource(R.string.cardio_distance), distance, modifier, unit = stringResource(R.string.unit_km))
+    } else {
+        SummaryTile(stringResource(R.string.exercises), exerciseCount.toString(), modifier)
     }
 }
 

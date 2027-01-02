@@ -11,7 +11,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import dev.saketanand.setwise.R
@@ -32,7 +34,9 @@ fun SetwiseBodyWeightDialog(
     onRemove: (() -> Unit)? = null,
     message: String? = null,
 ) {
-    val text = rememberTextFieldState(current?.toWeightInput().orEmpty())
+    val initial = current?.toWeightInput().orEmpty()
+    // Opens with the old weight selected: typing replaces it.
+    val text = rememberTextFieldState(initial, TextRange(0, initial.length))
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.body_weight)) },
@@ -50,7 +54,7 @@ fun SetwiseBodyWeightDialog(
                         maxLength = 5,
                         textStyle = MaterialTheme.typography.headlineMedium,
                         minHeight = 56.dp,
-                        modifier = Modifier.width(120.dp),
+                        modifier = Modifier.width(120.dp).focusRequester(rememberFocusOnOpen()),
                     )
                     Text(stringResource(R.string.unit_kg), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

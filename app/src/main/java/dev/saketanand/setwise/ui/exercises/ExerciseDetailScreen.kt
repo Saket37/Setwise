@@ -57,6 +57,7 @@ import dev.saketanand.setwise.ui.navigation.Route
 import dev.saketanand.setwise.ui.workout.SetKind
 import dev.saketanand.setwise.ui.workout.label
 import dev.saketanand.setwise.util.toShortDayLabel
+import dev.saketanand.setwise.util.toWeightLabel
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -287,7 +288,7 @@ private fun PlateauCard(plateau: PlateauUi) {
             text = when {
                 plateau.note != null -> plateau.note
                 plateau.isWriting -> stringResource(R.string.plateau_writing)
-                else -> stringResource(plateau.metric.plateauNoteRes(), plateau.best, plateau.weeks, plateau.sessions)
+                else -> plateau.template()
             },
             style = MaterialTheme.typography.bodyLarge,
             color = if (plateau.isWriting) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
@@ -334,10 +335,19 @@ private fun NextSessionCard(next: NextSession, kind: SetKind) {
     }
 }
 
-private fun ProgressMetric.plateauNoteRes(): Int = when (this) {
-    ProgressMetric.Reps -> R.string.plateau_note_reps
-    ProgressMetric.Duration -> R.string.plateau_note_seconds
-    else -> R.string.plateau_note_weight
+/** The note from the facts alone. */
+@Composable
+private fun PlateauUi.template(): String {
+    val added = addedKg?.toWeightLabel()
+    return when (metric) {
+        ProgressMetric.Reps ->
+            if (added == null) stringResource(R.string.plateau_note_reps, best, weeks, sessions)
+            else stringResource(R.string.plateau_note_reps_added, best, weeks, sessions, added)
+        ProgressMetric.Duration ->
+            if (added == null) stringResource(R.string.plateau_note_seconds, best, weeks, sessions)
+            else stringResource(R.string.plateau_note_seconds_added, best, weeks, sessions, added)
+        else -> stringResource(R.string.plateau_note_weight, best, weeks, sessions)
+    }
 }
 
 /** "Fri, 2 Oct   40 × 6 · 40 × 6 · 37.5 × 8"; opens the workout. */

@@ -22,7 +22,7 @@ data class WeekFacts(
     val volumeKg: Double,
     /** Against the week before; null if that week had no volume. */
     val volumeChangePercent: Int?,
-    /** The week's best set (a record first). */
+    /** The week's best set (a record first, then one with a weight); never cardio, which isn't a set. */
     val bestSet: BestSetFact?,
     /** The body part whose volume moved most against the week before (5% or more). */
     val bodyPartChange: BodyPartChange?,
@@ -37,7 +37,8 @@ data class BestSetFact(val exerciseName: String, val weightKg: Double?, val reps
 /** "Legs volume vs last week: +18%". */
 data class BodyPartChange(val part: BodyPart, val percent: Int)
 
-data class PlateauFact(val exerciseId: Long, val exerciseName: String, val weeks: Int)
+/** @property measure what stayed flat: the estimated 1RM, the reps or the time held. */
+data class PlateauFact(val exerciseId: Long, val exerciseName: String, val weeks: Int, val measure: Measure)
 
 enum class BodyPart(val groups: Set<String>) {
     Legs(setOf("Quads", "Hamstrings", "Glutes", "Calves")),
@@ -57,7 +58,7 @@ object WeeklySummaryRules {
     /**
      * The week starting [weekStart], from the training log (newest workout first) and the
      * finished workouts; null if nothing was done that week.
-     * @param exercises for the plateau rule (an exercise's type decides what "best" means).
+     * @param exercises for the plateau rule (an exercise's type decides what "best" means) and to tell cardio.
      */
     fun facts(
         weekStart: LocalDate,
@@ -74,7 +75,8 @@ object WeeklySummaryRules {
         val volume = sets.volume()
         val volumeBefore = before.volume()
 
-        val best = sets.maxWithOrNull(compareBy({ it.isPr }, { score(it) }))?.let {
+        val byId = exercises.associateBy { it.id }
+        val best = sets.filter { byId[it.exerciseId]?.type != ExerciseType.CARDIO }.maxWithOrNull(BEST_SET)?.let {
             BestSetFact(it.exerciseName, it.weightKg?.takeIf { kg -> kg > 0 }, it.reps, it.durationSec, it.isPr)
         }
         val partChange = BodyPart.entries.mapNotNull { part ->
@@ -85,11 +87,10 @@ object WeeklySummaryRules {
 
         // A stalled lift among the week's, as of the week's end.
         val weekEndAt = weekStart.plusWeeks(1).atStartOfDay(zone).toInstant()
-        val byId = exercises.associateBy { it.id }
         val plateau = sets.map { it.exerciseId }.distinct().firstNotNullOfOrNull { id ->
             val exercise = byId[id] ?: return@firstNotNullOfOrNull null
             val sessions = log.filter { it.exerciseId == id && it.startedAt.isBefore(weekEndAt) }.toSessions()
-            Progression.plateau(exercise, sessions, weekEndAt)?.let { PlateauFact(id, exercise.name, it.weeks) }
+            Progression.plateau(exercise, sessions, weekEndAt)?.let { PlateauFact(id, exercise.name, it.weeks, it.measure) }
         }
 
         return WeekFacts(
@@ -107,8 +108,13 @@ object WeeklySummaryRules {
 
     private fun List<LoggedSetRecord>.volume() = sumOf { (it.weightKg ?: 0.0) * (it.reps ?: 0) }
 
-    private fun score(set: LoggedSetRecord): Double =
-        PersonalRecords.estimatedOneRepMax(set.weightKg, set.reps) ?: set.reps?.toDouble() ?: set.durationSec?.toDouble() ?: 0.0
+    /** Kilos, reps and seconds can't be compared: a set with a weight goes first, then one with reps, then a hold. */
+    private val BEST_SET = compareBy<LoggedSetRecord>(
+        { it.isPr },
+        { PersonalRecords.estimatedOneRepMax(it.weightKg, it.reps) ?: 0.0 },
+        { it.reps ?: 0 },
+        { it.durationSec ?: 0 },
+    )
 
     /** Log rows (newest workout first) as sessions, for [Progression]. */
     private fun List<LoggedSetRecord>.toSessions() = groupBy { it.workoutId }.map { (workoutId, sets) ->
