@@ -195,7 +195,8 @@ class LibraryMatchingTest {
         assertEquals("Back Squat (Barbell)", matched("squat", today = listOf("Back Squat (Barbell)"), earlier = listOf("Bodyweight Squat")))
         assertEquals("Romanian Deadlift (Barbell)", matched("deadlift", today = listOf("Romanian Deadlift (Barbell)"), earlier = listOf("Deadlift (Barbell)")))
         assertEquals("Lat Pulldown (Close Grip)", matched("lat pulldown", today = listOf("Lat Pulldown (Close Grip)"), earlier = listOf("Lat Pulldown (Wide Grip)")))
-        assertEquals("Lat Pulldown (Wide Grip)", matched("lat pulldown", today = emptyList(), earlier = listOf("Lat Pulldown (Close Grip)", "Lat Pulldown (Wide Grip)"))) // does both: the usual one
+        val bothGrips = listOf("Lat Pulldown (Close Grip)", "Lat Pulldown (Wide Grip)")
+        assertEquals("Lat Pulldown (Wide Grip)", matched("lat pulldown", today = emptyList(), earlier = bothGrips)) // the usual one
         assertEquals("Seated Cable Row (Wide Bar)", matched("seated row", today = listOf("Seated Cable Row (Wide Bar)")))
         assertEquals("Seated Row (Machine)", matched("seated row machine", today = listOf("Seated Cable Row (Wide Bar)")))
         // But an exercise's own name isn't another one that merely has its words.
