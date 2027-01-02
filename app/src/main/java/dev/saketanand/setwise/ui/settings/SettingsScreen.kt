@@ -1,5 +1,6 @@
 package dev.saketanand.setwise.ui.settings
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,12 +13,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
@@ -79,6 +83,7 @@ fun SettingsScreenRoot(
     val restoreBackup = dropUnlessResumed { if (!uiState.backup.isBusy) filePickers.chooseBackup() }
     SettingsScreen(
         uiState = uiState,
+        version = remember(context) { appVersion(context) },
         onAction = { action ->
             when (action) {
                 SettingsAction.OnBodyCompositionClick -> openBody()
@@ -104,6 +109,8 @@ fun SettingsScreen(
     uiState: SettingsUiState,
     onAction: (SettingsAction) -> Unit,
     modifier: Modifier = Modifier,
+    /** "1.0 (812)". */
+    version: String = "",
 ) {
     Column(
         modifier = modifier
@@ -218,6 +225,14 @@ fun SettingsScreen(
         }
         SetwiseSettingsGroup(title = stringResource(R.string.settings_ai)) {
             AiRow(ai = uiState.ai, onDownload = { onAction(SettingsAction.OnDownloadModelClick) })
+        }
+        if (version.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.settings_version, version),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
         }
     }
 
@@ -365,7 +380,7 @@ internal fun DialogButton(text: Int, onClick: () -> Unit) {
 @PreviewScreens
 @Composable
 private fun SettingsScreenPreview() = SetwiseScreenPreview {
-    SettingsScreen(uiState = SampleSettingsState, onAction = {})
+    SettingsScreen(uiState = SampleSettingsState, onAction = {}, version = "1.0 (812)")
 }
 
 @PreviewScreens
@@ -393,3 +408,9 @@ private fun Sex.labelRes() = when (this) {
 
 /** "1:30". */
 private fun restLabel(seconds: Int) = seconds.seconds.toClockLabel()
+
+/** "1.0 (812)": its name, and its number, which goes up with every build that's shared. */
+internal fun appVersion(context: Context): String {
+    val info = context.packageManager.getPackageInfo(context.packageName, 0)
+    return "${info.versionName} (${PackageInfoCompat.getLongVersionCode(info)})"
+}

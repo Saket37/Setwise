@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -8,6 +10,13 @@ plugins {
     alias(libs.plugins.detekt)
     alias(libs.plugins.compose.guard)
 }
+
+/**
+ * The key for builds that are shared, from keystore.properties in the project folder (git ignores
+ * it): storeFile, storePassword, keyAlias and keyPassword. Without it a release build isn't signed.
+ */
+val releaseKey: Properties? = providers.fileContents(rootProject.layout.projectDirectory.file("keystore.properties")).asText.orNull
+    ?.let { text -> Properties().apply { load(text.reader()) } }
 
 android {
     namespace = "dev.saketanand.setwise"
@@ -25,10 +34,29 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
     }
 
+    signingConfigs {
+        if (releaseKey != null) {
+            create("release") {
+                fun value(name: String) = requireNotNull(releaseKey.getProperty(name)) { "keystore.properties has no $name" }
+                storeFile = rootProject.file(value("storeFile"))
+                storePassword = value("storePassword")
+                keyAlias = value("keyAlias")
+                keyPassword = value("keyPassword")
+            }
+        }
+    }
     buildTypes {
+        // An app of its own, next to the real one: Android Studio would otherwise replace that one,
+        // with everything logged in it, as the two are signed with different keys.
+        debug {
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["appLabel"] = "Setwise debug"
+        }
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -200,6 +228,14 @@ composeGuardCheck {
 dependencies {
     detektPlugins(libs.detekt.compose.rules)
     detektPlugins(libs.detekt.ktlint.wrapper)
+}
+
+androidComponents {
+    // A build that's shared is numbered by its commits, so a newer one from main always goes over an older one.
+    if (releaseKey != null) {
+        val commits = providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }.standardOutput.asText.map { it.trim().toInt() }
+        onVariants(selector().withBuildType("release")) { variant -> variant.outputs.forEach { it.versionCode.set(commits) } }
+    }
 }
 
 kover {

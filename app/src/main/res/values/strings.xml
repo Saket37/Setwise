@@ -371,6 +371,7 @@
     <string name="delete_workout_message">Its sets are removed from your history and progress. This can\'t be undone.</string>
     <!-- Settings: on-device AI -->
     <string name="settings_ai">Smart features</string>
+    <string name="settings_version">Setwise %1$s</string>
     <string name="ai_on_device">On-device AI</string>
     <string name="ai_checking">Checking…</string>
     <string name="ai_ready">Ready</string>

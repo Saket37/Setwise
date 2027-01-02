@@ -86,7 +86,7 @@ class ScreenAccessibilityTest {
     fun exerciseDetail() = check { ExerciseDetailScreen(uiState = SampleExerciseDetailState, onBack = {}, onSessionClick = {}) }
 
     @Test
-    fun settings() = check { SettingsScreen(uiState = SampleSettingsState, onAction = {}) }
+    fun settings() = check { SettingsScreen(uiState = SampleSettingsState, onAction = {}, version = "1.0 (812)") }
 
     @Test
     fun bodyProgress() = check { BodyProgressScreen(uiState = SampleBodyProgressState, onRangeChange = {}, onBack = {}) }
