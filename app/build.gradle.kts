@@ -29,7 +29,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -92,6 +93,8 @@ dependencies {
     ksp(libs.room.compiler)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.work.runtime.ktx)
+    // Saves workouts for other health apps; reads heart rate and body weight (each if allowed).
+    implementation(libs.androidx.health.connect.client)
     implementation(libs.kotlinx.serialization.json)
     // ImmutableList / ImmutableSet: collection parameters the Compose compiler knows are stable.
     implementation(libs.kotlinx.collections.immutable)
@@ -122,6 +125,7 @@ dependencies {
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.ext.junit) // AndroidJUnit4, for the shared Room tests
+    testImplementation(libs.androidx.health.connect.testing) // FakeHealthConnectClient
     testImplementation(libs.koin.test) // Module.verify(): every definition's dependencies are declared
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 

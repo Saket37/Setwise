@@ -481,6 +481,15 @@ fun ActiveWorkoutDialogs(
             onDismiss = dismiss,
             isDestructive = true,
         )
+        ActiveWorkoutDialog.NothingLeft -> SetwiseConfirmDialog(
+            title = stringResource(R.string.nothing_left_title),
+            message = stringResource(R.string.nothing_left_message, workoutName),
+            confirmText = stringResource(R.string.delete_workout),
+            onConfirm = { onAction(ActiveWorkoutAction.OnConfirmDiscard) },
+            onDismiss = dismiss,
+            isDestructive = true,
+            dismissText = stringResource(R.string.keep_editing),
+        )
         ActiveWorkoutDialog.ConfirmDiscard -> SetwiseConfirmDialog(
             title = stringResource(R.string.discard_workout_confirm_title, workoutName),
             message = stringResource(R.string.discard_workout_confirm_message),

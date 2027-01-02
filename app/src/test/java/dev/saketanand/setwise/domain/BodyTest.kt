@@ -111,6 +111,10 @@ class BodyTest {
         // Mifflin-St Jeor: 800 + 1125 - 150 + 5.
         assertEquals(BmrEstimate(1780, BmrEstimate.Source.Profile), BodyRules.bmr(emptyList(), profile, today))
         assertNull(BodyRules.bmr(emptyList(), profile.copy(sex = null), today))
+        // The profile's weight is the newest there is: typed in or from a scale since the last check.
+        val months = check(today.minusDays(120), fat = 20.0).copy(weightKg = 80.0)
+        assertEquals(BmrEstimate(1614, BmrEstimate.Source.BodyFat), BodyRules.bmr(listOf(months), profile.copy(bodyWeightKg = 72.0), today))
+        assertEquals(BmrEstimate(1752, BmrEstimate.Source.BodyFat), BodyRules.bmr(listOf(months), profile.copy(bodyWeightKg = null), today))
     }
 
     @Test

@@ -12,6 +12,19 @@ data class FinishedWorkout(
     val endedAt: Instant,
 )
 
+/** What [dev.saketanand.setwise.domain.health.HealthSync] needs to know of each finished workout. */
+data class FinishedWorkoutStamp(
+    val id: Long,
+    val startedAt: Instant,
+    val endedAt: Instant,
+    /** Null until calories are estimated. */
+    val calories: Int?,
+    val caloriesSource: String?,
+) {
+    /** False for one that "ends" before it starts (the phone's clock was changed during it). */
+    val hasLength: Boolean get() = endedAt > startedAt
+}
+
 /** A workout that was started and not finished yet. */
 data class ActiveWorkout(
     val id: Long,
