@@ -5,6 +5,7 @@ import dev.saketanand.setwise.data.mapper.toEntity
 import dev.saketanand.setwise.domain.ai.ExerciseAssistant
 import dev.saketanand.setwise.domain.ai.QuickLogInterpreter
 import dev.saketanand.setwise.domain.ai.QuickLogResult
+import dev.saketanand.setwise.domain.model.CardioValues
 import dev.saketanand.setwise.domain.model.Exercise
 import dev.saketanand.setwise.domain.model.ExerciseType
 import dev.saketanand.setwise.domain.model.WorkoutSession
@@ -52,6 +53,18 @@ class QuickLogLinesTest {
         }
         val split = lines.filter { next(it) != null }
         assertEquals(emptyList<String>(), split)
+    }
+
+    @Test
+    fun `running or walking on the treadmill is one entry, unless it's said twice`() = runTest {
+        suspend fun read(line: String) = (interpreter.interpret(line, emptyWorkout, null, emptyList(), library) as QuickLogResult.Cardio)
+            .let { listOf(it.target.exercise.name, it.values, it.unread, it.next) }
+        assertEquals(listOf("Treadmill", CardioValues(1_800, distanceKm = 5.0), null, null), read("treadmill 5 km run 30 min"))
+        assertEquals(listOf("Treadmill", CardioValues(1_800, inclinePct = 6.0), null, null), read("treadmill 30 min walk 6% incline"))
+
+        assertEquals(listOf("Treadmill", CardioValues(1_800), null, "run 20 min"), read("treadmill 30 min, run 20 min"))
+        assertEquals(listOf("Treadmill", CardioValues(1_800), null, "outdoor run 5 km"), read("treadmill 30 min, outdoor run 5 km"))
+        assertEquals(listOf("Elliptical", CardioValues(1_200), null, "run 5 km"), read("elliptical 20 min, run 5 km"))
     }
 
     @Test

@@ -124,13 +124,18 @@ class QuickLogInterpreter(
         }
     }
 
-    /** "30 min treadmill 6% incline": what's before the name is that entry's too. Not what an entry or a lift before it says. */
+    /**
+     * "30 min treadmill 6% incline": what's before the name is that entry's too. So is "run 30 min" after
+     * "treadmill 5 km". Not what's given twice, or another exercise's before it.
+     */
     private suspend fun isOneCardioEntry(first: QuickLogParse, next: QuickLogParse, exerciseOf: suspend (String) -> Exercise?): Boolean {
         val before = first.cardio ?: return false
         val after = next.cardio ?: return false
         if (next.exercisePhrase?.let { exerciseOf(it) }?.type != ExerciseType.CARDIO) return false
         val name = first.exercisePhrase ?: first.leftover.joinToString(" ").ifEmpty { return true }
-        return exerciseOf(name)?.type != ExerciseType.CARDIO && !before.saysSameAs(after)
+        val named = exerciseOf(name)
+        val onlySaysHow = named?.isTreadmill == true && next.exercisePhrase.split(" ").all { it in MOVING }
+        return (named?.type != ExerciseType.CARDIO || onlySaysHow) && !before.saysSameAs(after)
     }
 
     private suspend fun read(line: String, session: WorkoutSession, openId: Long?, recent: List<Exercise>, library: List<Exercise>): QuickLogResult {
@@ -139,8 +144,8 @@ class QuickLogInterpreter(
             ?: return notFound(parse.exercisePhrase, line)
         if (target.exercise.type == ExerciseType.CARDIO) {
             val cardio = parse.cardio ?: return QuickLogResult.NotUnderstood(QuickLogResult.Reason.NothingToLog)
-            val name = ExerciseNames.words(target.exercise.name)
-            return QuickLogResult.Cardio(target, cardio, unread = parse.leftover.filterNot { name.containsAll(ExerciseNames.words(it)) }.asText())
+            val said = ExerciseNames.words(target.exercise.name) + if (target.exercise.isTreadmill) MOVING else emptySet()
+            return QuickLogResult.Cardio(target, cardio, unread = parse.leftover.filterNot { said.containsAll(ExerciseNames.words(it)) }.asText())
         }
         return readSets(line, parse, target, session)
     }
@@ -309,6 +314,11 @@ private val ABOUT_WHICH_SET = setOf(
 )
 
 private fun List<String>.asText(): String? = joinToString(" ").ifEmpty { null }
+
+/** On a treadmill, how it was used; otherwise an exercise of its own. */
+private val MOVING = setOf("run", "running", "walk", "walking", "jog", "jogging")
+
+private val Exercise.isTreadmill get() = "treadmill" in ExerciseNames.words(name)
 
 /** Both give a time, or a distance, …: two entries, not one. */
 private fun CardioValues.saysSameAs(other: CardioValues): Boolean =
