@@ -17,6 +17,7 @@ import dev.saketanand.setwise.data.local.relation.TrainingLogRow
 import dev.saketanand.setwise.data.local.relation.WorkoutHistoryRow
 import dev.saketanand.setwise.data.local.relation.WorkoutStatsRow
 import dev.saketanand.setwise.data.local.relation.WorkoutWithExercises
+import dev.saketanand.setwise.domain.health.HeartRateCalories
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -359,11 +360,16 @@ interface WorkoutDao {
 
     /**
      * A finished workout's sets were edited: its calorie estimate and written insight describe the
-     * old sets, so both are cleared to be worked out again (CalorieSync, the summary).
+     * old sets, so both are cleared to be worked out again (CalorieSync, the summary). Calories from
+     * heart rate stay: they come from the workout's times, not its sets.
      */
     @Query(
         """
-        UPDATE workouts SET calories = NULL, intensity = NULL, caloriesSource = NULL, summary = NULL
+        UPDATE workouts SET
+            calories = CASE WHEN caloriesSource = '${HeartRateCalories.SOURCE}' THEN calories END,
+            intensity = CASE WHEN caloriesSource = '${HeartRateCalories.SOURCE}' THEN intensity END,
+            caloriesSource = CASE WHEN caloriesSource = '${HeartRateCalories.SOURCE}' THEN caloriesSource END,
+            summary = NULL
         WHERE id = :workoutId AND endedAt IS NOT NULL
         """
     )
