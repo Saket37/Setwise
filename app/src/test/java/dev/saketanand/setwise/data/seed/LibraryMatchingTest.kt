@@ -178,7 +178,9 @@ class LibraryMatchingTest {
         assertEquals("Leg Press", matched("press", today = emptyList(), earlier = listOf("Leg Press")))
         assertEquals("Leg Press", matched("press", today = listOf("Leg Press"), earlier = listOf("Shoulder Press (Machine)")))
         assertEquals("Chest Fly (Cable)", matched("chest fly", today = emptyList(), earlier = listOf("Chest Fly (Cable)")))
-        // But a short name that has a usual exercise isn't another one that merely has its words.
+        assertEquals("Hammer Curl (Dumbbell)", matched("curl", today = emptyList(), earlier = listOf("Hammer Curl (Dumbbell)")))
+        assertEquals("Lat Pulldown (Close Grip)", matched("lat pulldown", today = listOf("Lat Pulldown (Close Grip)")))
+        // But an exercise's own name isn't another one that merely has its words.
         assertEquals("Chest Fly (Dumbbell)", matched("chest fly", today = emptyList(), earlier = listOf("Incline Chest Fly (Cable)")))
         // Nor is the barbell one the EZ bar's.
         assertEquals("Preacher Curl (EZ Bar)", matched("ez preacher curl", today = listOf("Preacher Curl (Barbell)")))
