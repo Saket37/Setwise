@@ -2,7 +2,7 @@
 
 A workout tracker for Android that keeps logging fast and remembers what you lifted last time. It uses on-device AI (Gemini Nano) for summaries, suggestions and quick logging, so your training data never leaves the phone. Every AI feature also works without the model, using rules in code.
 
-> **Status:** the v1 features are built and in testing. What's left before a first release: the open bugs, screenshot tests in light and dark themes, body-composition progress, and release prep (R8, a release build). See the [roadmap](#roadmap).
+> **Status:** the v1 features are built and in testing. What's left before a first release: the open bugs, screenshot tests in light and dark themes, and a signed release. See the [roadmap](#roadmap).
 
 ## Features
 
@@ -38,6 +38,10 @@ A workout tracker for Android that keeps logging fast and remembers what you lif
 
 **Import**
 - Bring in workouts from other apps: share text or a CSV (Strong, Hevy, FitNotes), screenshots, or a hand-written log
+
+**Health Connect** (each part has its own switch in Settings, off at first)
+- Finished workouts are saved there for other health apps, with exercises, sets and calories, and follow later edits
+- Calories from your heart rate when a watch recorded it, and your body weight from a smart scale
 
 **Everywhere**
 - Light and dark themes, an animated splash screen, and screen-reader support (checked by automated accessibility tests)
@@ -96,7 +100,7 @@ These are the checks CI runs on every pull request:
 ANDROID_SERIAL=emulator-5554 ./gradlew connectedDebugAndroidTest
 ```
 
-CI also runs the instrumented tests on an API 34 emulator, plus CodeQL and a dependency vulnerability scan.
+CI also builds the release (shrunk by R8), runs the instrumented tests on an API 34 emulator, plus CodeQL and a dependency vulnerability scan.
 
 ### Development notes
 
@@ -106,6 +110,7 @@ CI also runs the instrumented tests on an API 34 emulator, plus CodeQL and a dep
 - **Exercise library.** Exercises are seeded from `app/src/main/assets/exercises.json`. When you add or rename exercises, **bump its `version`** so existing installs pick up the change. Renames are applied in place, so history is kept.
 - **Checking the AI on a device.** A debug build runs its AI checks and logs the results: `adb shell am start -S -n dev.saketanand.setwise/.MainActivity --ez ai_check true`, then read them with `adb logcat --pid=$(adb shell pidof dev.saketanand.setwise)`. Add `--es ai_check_only <part>` (for example `ask` or `speech`) to run one part.
 - **Kotlin version.** Keep the Kotlin version in `gradle/libs.versions.toml` in sync with Android Studio's bundled Kotlin. A mismatch causes errors that only show up in the IDE.
+- **Health Connect.** It needs a phone or emulator with Android 14 or later (or the Health Connect app on 9 to 13). Publishing on Google Play needs its health apps declaration for the four permissions in the manifest.
 - **Pinned libraries.** The Compose BOM and Navigation are held at their last releases that support compileSdk 36. Newer versions need SDK 37.
 - **Compose stability.** If a change makes a composable unstable, `debugComposeCompilerCheck` fails. Fix the cause, or regenerate the reports in `app/compose_reports` with `./gradlew debugComposeCompilerGenerate` when the change is intended.
 
@@ -119,11 +124,13 @@ app/src/main/java/dev/saketanand/setwise/
 │   ├── mapper/         entity ↔ domain mappers
 │   ├── prefs/          DataStore: settings and profile
 │   ├── files/          reading shared files and photos
+│   ├── health/         Health Connect: records, permissions, what was already sent
 │   ├── seed/           exercise library seeding (versioned)
 │   └── dev/            debug-only sample data
 ├── domain/
 │   ├── model/          plain Kotlin models and rules (records, progression, BMR, parsers)
 │   ├── repository/     repository interfaces
+│   ├── health/         keeping Health Connect in step, calories from heart rate
 │   └── ai/             AI features: what code works out, and what the model is asked
 ├── llm/                ML Kit GenAI and OCR implementations
 ├── timer/              rest timer, notifications
@@ -169,10 +176,11 @@ Tests live in `app/src/test` (JVM and Robolectric), `app/src/androidTest` (devic
 | 13 | Progression hints and plateau notes | Done |
 | 14 | Questions about your history, weekly recap | Done |
 | 15 | Template from a goal | Done |
-| 16 | Polish: open bugs, screenshot tests, body progress | In progress |
+| 16 | Health Connect | Done |
+| 17 | Polish: open bugs, screenshot tests, body progress | In progress |
 | | Release prep (R8, release build) | Not started |
 
-**After v1:** a coach chat for longer goals (for example losing 12 kg of fat, with a workout plan and later a diet plan), supplement tracker, water reminders, Health Connect sync, and food and calorie tracking.
+**After v1:** a coach chat for longer goals (for example losing 12 kg of fat, with a workout plan and later a diet plan), supplement tracker, water reminders, and food and calorie tracking.
 
 Bugs and features are tracked as [GitHub issues](https://github.com/Saket37/Setwise/issues), labelled P1 (most urgent) to P4.
 

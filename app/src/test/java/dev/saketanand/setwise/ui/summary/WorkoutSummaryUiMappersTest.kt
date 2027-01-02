@@ -1,5 +1,6 @@
 package dev.saketanand.setwise.ui.summary
 
+import dev.saketanand.setwise.domain.model.CardioValues
 import dev.saketanand.setwise.domain.model.Exercise
 import dev.saketanand.setwise.domain.model.ExerciseType
 import dev.saketanand.setwise.domain.model.PersonalBests
@@ -14,6 +15,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -44,7 +46,8 @@ class WorkoutSummaryUiMappersTest {
         fun source(stored: String?) = session().copy(calories = 320, caloriesSource = stored).toSummaryUi(zone).caloriesSource
         assertEquals(CaloriesSourceUi.OnDevice, source("on_device_model"))
         assertEquals(CaloriesSourceUi.Formula, source("formula"))
-        assertEquals(null, source("heart_rate")) // not one the app labels yet
+        assertEquals(CaloriesSourceUi.HeartRate, source("heart_rate"))
+        assertEquals(null, source("something newer"))
         assertEquals(null, source(null))
     }
 
@@ -57,6 +60,31 @@ class WorkoutSummaryUiMappersTest {
 
         assertEquals(2, ui.completedSets)
         assertEquals(2, ui.exerciseCount)
+    }
+
+    @Test
+    fun `only cardio adds up its time and distance`() {
+        val run = set(1, null, null).copy(cardio = CardioValues(durationSec = 3_300, distanceKm = 10.0))
+        val walk = set(2, null, null).copy(cardio = CardioValues(durationSec = 1_700, distanceKm = 2.5))
+        val stairs = set(3, null, null).copy(cardio = CardioValues(durationSec = 600))
+        val notDone = set(4, null, null, done = false).copy(cardio = CardioValues(durationSec = 900, distanceKm = 3.0))
+
+        val ui = session(
+            exercise(1, "Run", ExerciseType.CARDIO, listOf(run)),
+            exercise(2, "Walk", ExerciseType.CARDIO, listOf(walk)),
+            exercise(3, "Stairs", ExerciseType.CARDIO, listOf(stairs)),
+            exercise(4, "Elliptical", ExerciseType.CARDIO, listOf(notDone)),
+            exercise(5, "Bench", ExerciseType.STRENGTH, listOf(set(5, 60.0, 8, done = false))), // not done either
+        ).toSummaryUi(zone)
+
+        assertEquals(CardioTotalsUi(5_600.seconds, 12.5), ui.cardioOnly)
+    }
+
+    @Test
+    fun `with any lifting, or nothing at all, there are no cardio totals`() {
+        val run = exercise(1, "Run", ExerciseType.CARDIO, listOf(set(1, null, null).copy(cardio = CardioValues(durationSec = 600))))
+        assertEquals(null, session(run, exercise(2, "Plank", ExerciseType.BODYWEIGHT, listOf(set(2, null, 60)))).toSummaryUi(zone).cardioOnly)
+        assertEquals(null, session().toSummaryUi(zone).cardioOnly)
     }
 
     @Test

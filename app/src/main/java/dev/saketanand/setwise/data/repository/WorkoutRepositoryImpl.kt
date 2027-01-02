@@ -18,6 +18,7 @@ import dev.saketanand.setwise.domain.model.CardioValues
 import dev.saketanand.setwise.domain.model.ExerciseSession
 import dev.saketanand.setwise.domain.model.ExerciseType
 import dev.saketanand.setwise.domain.model.FinishedWorkout
+import dev.saketanand.setwise.domain.model.FinishedWorkoutStamp
 import dev.saketanand.setwise.domain.model.LoggedSet
 import dev.saketanand.setwise.domain.model.LoggedSetRecord
 import dev.saketanand.setwise.domain.model.RemovedSet
@@ -256,6 +257,13 @@ class WorkoutRepositoryImpl(
 
     override suspend fun setCalories(workoutId: Long, estimate: CalorieEstimate, source: String) =
         workoutDao.setCalories(workoutId, estimate.kcal, estimate.intensity.storedName, source)
+
+    override fun observeFinishedStamps(): Flow<List<FinishedWorkoutStamp>> = workoutDao.observeFinishedStamps().map { rows ->
+        rows.map { FinishedWorkoutStamp(it.id, Instant.ofEpochMilli(it.startedAt), Instant.ofEpochMilli(it.endedAt), it.calories, it.caloriesSource) }
+    }
+
+    override suspend fun getFinishedContents(from: Instant): Map<Long, String> =
+        workoutDao.getFinishedContents(from.toEpochMilli()).associate { it.id to it.content }
 
     override suspend fun logSets(
         workoutId: Long,

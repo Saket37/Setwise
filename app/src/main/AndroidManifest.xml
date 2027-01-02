@@ -13,11 +13,19 @@
     <!-- Downloading the LLM model in-app (later milestone) -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Health Connect, each asked for when its switch in Settings is turned on -->
+    <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
+    <uses-permission android:name="android.permission.health.WRITE_TOTAL_CALORIES_BURNED" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_WEIGHT" />
+
     <!-- The phone's speech recognizer, for speaking a quick log (the mic hides without one) -->
     <queries>
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>
+        <!-- Health Connect is an app before Android 14 -->
+        <package android:name="com.google.android.apps.healthdata" />
     </queries>
 
     <application
@@ -58,6 +66,28 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
+
+        <!-- "How does Setwise use this?", opened by Health Connect. It's required to offer its
+             permissions: this activity up to Android 13, the alias from 14 on. -->
+        <activity
+            android:name=".ui.health.HealthPrivacyActivity"
+            android:exported="true"
+            android:label="@string/health_privacy_title"
+            android:theme="@style/Theme.Setwise">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+        <activity-alias
+            android:name=".HealthPermissionUsage"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity=".ui.health.HealthPrivacyActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Keeps the rest countdown running (and its notification up) while the app is in the
              background. specialUse: none of the standard foreground-service types fit a
