@@ -1,12 +1,16 @@
 package dev.saketanand.setwise.domain.model
 
+import kotlin.math.abs
+
 /**
  * Personal records: a set that beats everything done before in that exercise.
  *
  * Rules (one record per exercise per workout, the strongest kind first):
  * - Weight × reps exercises: a heavier weight than ever before ([PrKind.Weight]); otherwise a
  *   better estimated 1-rep max ([PrKind.EstimatedOneRepMax], Epley), so 60 × 10 beats 60 × 8.
- * - Bodyweight exercises: more reps in one set ([PrKind.Reps]).
+ * - Bodyweight exercises: more added weight than ever before ([PrKind.Weight], none counts as 0);
+ *   otherwise more reps in one set ([PrKind.Reps]) than with that weight or more. A weight that's new
+ *   but not the heaviest has to beat the most reps of all: a warm-up with a few kg isn't a record.
  * - Timed exercises (Plank): a longer hold ([PrKind.Duration]).
  * - Cardio: none yet (cardio logging comes later).
  *
@@ -20,7 +24,7 @@ object PersonalRecords {
         return when {
             exercise.type == ExerciseType.CARDIO -> null
             exercise.isTimed -> longestHold(done, before)
-            exercise.type == ExerciseType.BODYWEIGHT -> mostReps(done, before)
+            exercise.type == ExerciseType.BODYWEIGHT -> mostAdded(done, before) ?: mostReps(done, before)
             else -> heaviest(done, before) ?: bestEstimatedOneRepMax(done, before)
         }
     }
@@ -41,11 +45,22 @@ object PersonalRecords {
         return if (bestMax - previousMax > EPSILON) PersonalRecord(PrKind.EstimatedOneRepMax, best, previous) else null
     }
 
-    private fun mostReps(sets: List<WorkoutSet>, before: PersonalBests): PersonalRecord? {
-        val previous = before.mostReps ?: return null
-        val (best, reps) = sets.bestBy { it.reps } ?: return null
-        val previousReps = previous.reps ?: return null
-        return if (reps > previousReps) PersonalRecord(PrKind.Reps, best, previous) else null
+    private fun mostAdded(sets: List<WorkoutSet>, before: PersonalBests): PersonalRecord? {
+        val previous = before.repsByAdded.maxByOrNull { it.addedKg } ?: return null
+        val best = sets.filter { (it.reps ?: 0) > 0 }.maxWithOrNull(HEAVIEST_ADDED) ?: return null
+        return if (best.addedKg - previous.addedKg > EPSILON) PersonalRecord(PrKind.Weight, best, previous) else null
+    }
+
+    private fun mostReps(sets: List<WorkoutSet>, before: PersonalBests): PersonalRecord? =
+        sets.mapNotNull { set ->
+            val previous = before.mostRepsWith(set.addedKg) ?: return@mapNotNull null
+            if ((set.reps ?: 0) > (previous.reps ?: 0)) PersonalRecord(PrKind.Reps, set, previous) else null
+        }.maxWithOrNull(compareBy(HEAVIEST_ADDED) { it.set })
+
+    /** What a set with [addedKg] has to beat: the most reps with that weight or more, or of all if it's a new weight. */
+    private fun PersonalBests.mostRepsWith(addedKg: Double): PreviousSet? {
+        val isNew = repsByAdded.none { abs(it.addedKg - addedKg) < EPSILON }
+        return repsByAdded.filter { isNew || it.addedKg > addedKg - EPSILON }.maxByOrNull { it.reps ?: 0 }
     }
 
     private fun longestHold(sets: List<WorkoutSet>, before: PersonalBests): PersonalRecord? {
@@ -59,6 +74,11 @@ object PersonalRecords {
     fun estimatedOneRepMax(weightKg: Double?, reps: Int?): Double? =
         if (weightKg == null || weightKg <= 0 || reps == null || reps <= 0) null else weightKg * (1 + reps / 30.0)
 
+    private val WorkoutSet.addedKg: Double get() = weightKg ?: 0.0
+    private val PreviousSet.addedKg: Double get() = weightKg ?: 0.0
+
+    private val HEAVIEST_ADDED = compareBy<WorkoutSet>({ it.addedKg }, { it.reps })
+
     private const val EPSILON = 1e-6
 }
 
@@ -67,18 +87,19 @@ data class PersonalBests(
     /** Heaviest weight (most reps at that weight). */
     val heaviest: PreviousSet?,
     val bestEstimatedOneRepMax: PreviousSet?,
-    val mostReps: PreviousSet?,
+    /** The most reps with each weight (none is 0 kg): for bodyweight exercises. */
+    val repsByAdded: List<PreviousSet>,
     val longestHold: PreviousSet?,
 ) {
     companion object {
-        val None = PersonalBests(null, null, null, null)
+        val None = PersonalBests(null, null, emptyList(), null)
 
         /** From every completed set of the exercise in earlier workouts. */
         fun from(sets: List<PreviousSet>): PersonalBests = PersonalBests(
             heaviest = sets.filter { it.weightKg != null && (it.reps ?: 0) > 0 }
                 .maxWithOrNull(compareBy<PreviousSet>({ it.weightKg }, { it.reps })),
             bestEstimatedOneRepMax = sets.bestBy { PersonalRecords.estimatedOneRepMax(it.weightKg, it.reps) }?.first,
-            mostReps = sets.bestBy { it.reps }?.first,
+            repsByAdded = sets.filter { (it.reps ?: 0) > 0 }.groupBy { it.weightKg ?: 0.0 }.values.mapNotNull { same -> same.maxByOrNull { it.reps ?: 0 } },
             longestHold = sets.bestBy { it.durationSec }?.first,
         )
     }
