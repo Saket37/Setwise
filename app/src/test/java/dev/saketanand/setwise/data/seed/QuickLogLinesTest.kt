@@ -67,6 +67,13 @@ class QuickLogLinesTest {
         assertEquals(listOf("Treadmill", CardioValues(1_800, inclinePct = 6.0), null, "bike 20 min"), read("treadmill 30 min walk 6% incline, bike 20 min"))
         assertEquals(listOf("Treadmill", CardioValues(1_800, inclinePct = 6.0), null, "plank 1 min"), read("treadmill 30 min walk 6% incline, plank 1 min"))
 
+        // "on the treadmill" says where.
+        assertEquals(listOf("Outdoor Run", CardioValues(1_800, distanceKm = 5.0), "treadmill", null), read("run 5 km on the treadmill in 30 min"))
+        assertEquals(listOf("Outdoor Walk", CardioValues(1_800, inclinePct = 6.0), "treadmill", null), read("walk 30 min on the treadmill at 6%"))
+        assertEquals(listOf("Rowing Machine", CardioValues(480, distanceKm = 2.0), null, null), read("rowing 2 km on the rowing machine in 8 min"))
+
+        assertEquals(listOf("Outdoor Run", CardioValues(null, distanceKm = 5.0), null, "treadmill 30 min"), read("run 5 km, treadmill 30 min"))
+        assertEquals(listOf("Outdoor Run", CardioValues(null, distanceKm = 5.0), null, "on the treadmill 30 min"), read("run 5 km, then on the treadmill 30 min"))
         assertEquals(listOf("Treadmill", CardioValues(1_800), null, "run 20 min"), read("treadmill 30 min, run 20 min"))
         assertEquals(listOf("Treadmill", CardioValues(1_800), null, "outdoor run 5 km"), read("treadmill 30 min, outdoor run 5 km"))
         assertEquals(listOf("Elliptical", CardioValues(1_200), null, "run 5 km"), read("elliptical 20 min, run 5 km"))
@@ -123,6 +130,22 @@ class QuickLogLinesTest {
         assertEquals(Triple(CardioValues(1_200, speedMinKmh = 8.0, speedMaxKmh = 8.0), "5 min warm up", null), read("treadmill 5 min warm up, 20 min at 8 km/h"))
         assertEquals(Triple(CardioValues(1_800), "5 x 30 s sprints", null), read("treadmill 30 min with 5x30s sprints"))
         assertEquals(Triple(CardioValues(1_800), null, "incline 3x8 at 60"), read("treadmill 30 min, incline 3x8 at 60"))
+    }
+
+    @Test
+    fun `a name takes the values in its own part of the line`() = runTest {
+        assertEquals("squat 3x5 at 100", next("bench 3x8 at 60 on the smith machine, squat 3x5 at 100"))
+        assertEquals("row 3x5 at 50", next("bench 3x8 at 60 row 3x5 at 50"))
+        assertEquals("squat, 3x5 at 100", next("bench 3x8 at 60 squat, 3x5 at 100"))
+        assertEquals("squat 3x5 at 100", next("bench 3x8 at 60, 55 for 10 squat 3x5 at 100"))
+        assertEquals("dips 12", next("pull ups 10, 8 dips 12"))
+        assertEquals("bike 5 km", next("plank 45s, 1 min then bike 5 km"))
+        assertEquals("clean and press 3x5 at 40", next("bench 3x8 at 37,5 clean and press 3x5 at 40"))
+        // The values before the name are its own, so the next ones aren't.
+        assertEquals(null, next("bench 3x8 at 60, 30 min treadmill, 20 min bike"))
+        assertEquals(null, next("bench 3x8 at 60, 3x5 squat at 100, 2x10 row at 50"))
+        assertEquals(null, next("bench 3x8 at 60, 30 min treadmill then 20 min bike level 8"))
+        assertEquals(null, next("treadmill 30 min then 20 min bike level 8"))
     }
 
     private suspend fun exercises(line: String): List<String> = buildList {

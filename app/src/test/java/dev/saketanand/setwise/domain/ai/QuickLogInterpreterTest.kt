@@ -168,6 +168,20 @@ class QuickLogInterpreterTest {
     }
 
     @Test
+    fun `sets before the names go to none of them`() = runTest {
+        suspend fun openRow(line: String): Pair<String?, String?> {
+            val withRow = session.copy(exercises = session.exercises + item(15, row))
+            val result = interpreter.interpret(line, withRow, openWorkoutExerciseId = 15, recent, library) as QuickLogResult.Sets
+            assertEquals(row, result.target.exercise)
+            return result.unread to result.next
+        }
+        assertEquals("bench ohp" to null, openRow("3x8 bench, 3x5 ohp"))
+        assertEquals("bench ohp" to null, openRow("3x8 at 60 bench then 3x5 at 40 ohp"))
+        assertEquals(null to "bench 3x5 at 50", openRow("3x8 at 60, bench 3x5 at 50"))
+        assertEquals(null to "bench 3x5 at 50", openRow("3x8 at 60 bench 3x5 at 50"))
+    }
+
+    @Test
     fun `numbers alone go to the bodyweight exercise before them`() = runTest {
         val pullUp = exercise(8, "Pull-up", ExerciseType.BODYWEIGHT)
         val dip = exercise(9, "Dip", ExerciseType.BODYWEIGHT)
