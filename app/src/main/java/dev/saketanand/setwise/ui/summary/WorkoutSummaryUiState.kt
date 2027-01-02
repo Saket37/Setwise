@@ -24,6 +24,8 @@ data class WorkoutSummaryUiState(
     /** Sum of weight × reps over ticked-off sets. */
     val volumeKg: Double = 0.0,
     val completedSets: Int = 0,
+    /** Only cardio was done: its totals, shown instead of the volume and the sets (#221). */
+    val cardioOnly: CardioTotalsUi? = null,
     val exerciseCount: Int = 0,
     /** Estimated once a body weight is known (CalorieSync); null until then. */
     val caloriesKcal: Int? = null,
@@ -46,6 +48,10 @@ data class WorkoutSummaryUiState(
     /** "Delete workout?" from the ⋮ menu. */
     val isConfirmingDelete: Boolean = false,
 )
+
+/** A workout's cardio together: 1:55:00 and 32.5 km. Zero: not logged. */
+@Immutable
+data class CardioTotalsUi(val time: Duration, val distanceKm: Double)
 
 /** "Bench Press (Barbell) · Previous best 60 × 8 · 62.5 × 8 WEIGHT". */
 @Immutable
