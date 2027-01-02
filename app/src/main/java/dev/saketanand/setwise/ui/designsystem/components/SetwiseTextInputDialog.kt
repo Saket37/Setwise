@@ -4,13 +4,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -36,13 +33,19 @@ fun SetwiseTextInputDialog(
         mutableStateOf(TextFieldValue(initialText, TextRange(0, initialText.length)))
     }
     val text = field.text
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            SetwiseTextField(value = field, onValueChange = { field = it }, label = label, focusRequester = focusRequester)
+            SetwiseTextField(
+                value = field,
+                onValueChange = { field = it },
+                label = label,
+                focusRequester = rememberFocusOnOpen(),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                // Same as Save, which the keyboard covers when the phone is on its side.
+                onDone = { if (text.isNotBlank()) onConfirm(text.trim()) },
+            )
         },
         confirmButton = {
             SetwiseButton(

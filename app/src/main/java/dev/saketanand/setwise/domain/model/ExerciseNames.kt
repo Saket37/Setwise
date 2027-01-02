@@ -169,6 +169,9 @@ object ExerciseNames {
         "dips" to "dip", "kickbacks" to "kickback", "crunches" to "crunch", "shrugs" to "shrug", "thrusts" to "thrust",
     )
 
+    /** What gym shorthand, or another word for the same thing, stands for: "ohp" → overhead, press; "military" → overhead. */
+    val MEANINGS: Map<String, List<String>> = SYNONYMS.mapValues { (_, word) -> listOf(word) } + SHORTHAND.mapValues { (_, words) -> words.split(" ") }
+
     /** The library's usual variant of a name said without one (the names it had before it named variants). */
     private val USUAL_VARIANTS: Map<List<String>, String> by lazy { usualVariants() }
 

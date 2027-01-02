@@ -450,11 +450,11 @@ fun TemplateCard(
     onAction: (HomeAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val detail = buildList {
-        addAll(template.exercisePreview)
+    val exercises = template.exercisePreview.joinToString(" · ")
+    val rest = buildList {
         if (template.moreExerciseCount > 0) add(stringResource(R.string.more_count, template.moreExerciseCount))
         template.lastUsedDaysAgo?.let { add(relativeDaysText(it)) }
-    }.joinToString(" · ")
+    }.joinToString(" · ").let { if (exercises.isEmpty() || it.isEmpty()) it else " · $it" }
 
     SetwiseListCard(
         onClick = { onAction(HomeAction.OnTemplateClick(template.id)) },
@@ -472,7 +472,13 @@ fun TemplateCard(
                 template.category?.let { SetwiseTag(it) }
             }
         },
-        supportingContent = { Text(text = detail, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        // Long exercise names give way to how many more there are and when it was last done (#218).
+        supportingContent = {
+            Row {
+                Text(text = exercises, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (rest.isNotEmpty()) Text(text = rest, maxLines = 1)
+            }
+        },
         trailingContent = {
             SetwiseIconButton(
                 icon = R.drawable.ic_play,

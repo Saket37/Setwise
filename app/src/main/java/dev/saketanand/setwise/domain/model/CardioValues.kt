@@ -27,3 +27,11 @@ data class CardioEntry(
     /** The last finished session's entry; null if never done. */
     val lastTime: CardioValues?,
 )
+
+/** The entered speed (the middle of a range), else distance ÷ time. Null when neither is known. */
+fun CardioValues.speedKmh(): Double? = when {
+    speedMinKmh != null && speedMaxKmh != null -> (speedMinKmh + speedMaxKmh) / 2
+    else -> speedMinKmh ?: speedMaxKmh ?: distanceKm?.let { km -> durationSec?.takeIf { it > 0 }?.let { km / (it / SECONDS_PER_HOUR) } }
+}
+
+private const val SECONDS_PER_HOUR = 3600.0

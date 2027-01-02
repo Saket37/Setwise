@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -24,6 +25,8 @@ import dev.saketanand.setwise.R
 import dev.saketanand.setwise.domain.ai.DownloadFailure
 import dev.saketanand.setwise.domain.ai.DownloadState
 import dev.saketanand.setwise.domain.ai.ModelAvailability
+import dev.saketanand.setwise.domain.health.HealthAvailability
+import dev.saketanand.setwise.domain.health.HealthFeature
 import dev.saketanand.setwise.domain.model.DayCheckIn
 import dev.saketanand.setwise.domain.model.Sex
 import dev.saketanand.setwise.domain.model.UserSettings
@@ -47,6 +50,7 @@ import dev.saketanand.setwise.util.toWeightInput
 import dev.saketanand.setwise.util.toWeightLabel
 import java.text.NumberFormat
 import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.format.TextStyle
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.collections.immutable.ImmutableSet
@@ -66,14 +70,25 @@ fun SettingsScreenRoot(
         viewModel.onAction(SettingsAction.OnScreenResumed)
         onPauseOrDispose { }
     }
+    AskForHealthPermissions(viewModel.events, onAnswer = { viewModel.onAction(SettingsAction.OnHealthPermissionsAnswered(it)) })
+    val context = LocalContext.current
     val openBody = dropUnlessResumed(block = onOpenBody)
     val openImport = dropUnlessResumed(block = onOpenImport)
+    val filePickers = rememberBackupFilePickers(today = LocalDate::now, onAction = viewModel::onAction)
+    val saveBackup = dropUnlessResumed { if (!uiState.backup.isBusy) filePickers.chooseWhereToSave() }
+    val restoreBackup = dropUnlessResumed { if (!uiState.backup.isBusy) filePickers.chooseBackup() }
     SettingsScreen(
         uiState = uiState,
         onAction = { action ->
             when (action) {
                 SettingsAction.OnBodyCompositionClick -> openBody()
                 SettingsAction.OnImportClick -> openImport()
+                SettingsAction.OnOpenHealthConnect -> {
+                    viewModel.onAction(SettingsAction.OnDismissEditor)
+                    openHealthConnect(context, uiState.health.availability)
+                }
+                SettingsAction.OnExportBackupClick -> saveBackup()
+                SettingsAction.OnRestoreBackupClick -> restoreBackup()
                 else -> viewModel.onAction(action)
             }
         },
@@ -81,8 +96,8 @@ fun SettingsScreenRoot(
 }
 
 /**
- * Design "Settings": what onboarding asked, editable. (Rest timer, on-device AI, connected apps
- * and data sections come with their features.)
+ * Design "Settings": what onboarding asked, editable; then the rest timer, Health Connect
+ * ([HealthGroup]), importing, and the on-device model.
  */
 @Composable
 fun SettingsScreen(
@@ -191,20 +206,22 @@ fun SettingsScreen(
                 showDivider = false,
             )
         }
+        HealthGroup(health = uiState.health, onAction = onAction)
         SetwiseSettingsGroup(title = stringResource(R.string.settings_data)) {
             SetwiseSettingsRow(
                 label = stringResource(R.string.import_title),
                 value = "",
                 supporting = stringResource(R.string.import_settings_detail),
                 onClick = { onAction(SettingsAction.OnImportClick) },
-                showDivider = false,
             )
+            BackupRows(backup = uiState.backup, onAction = onAction)
         }
         SetwiseSettingsGroup(title = stringResource(R.string.settings_ai)) {
             AiRow(ai = uiState.ai, onDownload = { onAction(SettingsAction.OnDownloadModelClick) })
         }
     }
 
+    BackupDialogs(backup = uiState.backup, onAction = onAction)
     when (val editor = uiState.editor) {
         is SettingsEditor.BodyWeight -> SetwiseBodyWeightDialog(
             current = uiState.bodyWeightKg,
@@ -269,6 +286,7 @@ fun SettingsScreen(
             onDismiss = { onAction(SettingsAction.OnDismissEditor) },
             onRemove = uiState.sex?.let { { onAction(SettingsAction.OnRemoveProfileValue(editor)) } },
         )
+        is SettingsEditor.HealthNotAllowed -> HealthNotAllowedDialog(feature = editor.feature, onAction = onAction)
         null -> Unit
     }
 }
@@ -338,7 +356,7 @@ private fun TrainingDaysDialog(selected: ImmutableSet<DayOfWeek>, noFixedDays: B
 }
 
 @Composable
-private fun DialogButton(text: Int, onClick: () -> Unit) {
+internal fun DialogButton(text: Int, onClick: () -> Unit) {
     SetwiseButton(text = stringResource(text), onClick = onClick, style = SetwiseButtonStyle.Text, size = SetwiseButtonSize.Medium)
 }
 
@@ -361,6 +379,11 @@ internal val SampleSettingsState = SettingsUiState(
     isLoading = false,
     bodyWeightKg = 72.5,
     trainingDays = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY),
+    health = HealthUi(
+        availability = HealthAvailability.Available,
+        active = setOf(HealthFeature.SaveWorkouts),
+        blocked = setOf(HealthFeature.HeartRate),
+    ),
 )
 
 private fun Sex.labelRes() = when (this) {

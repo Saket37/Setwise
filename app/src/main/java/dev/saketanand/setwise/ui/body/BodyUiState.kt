@@ -7,6 +7,12 @@ import dev.saketanand.setwise.domain.model.ReportDetails
 import dev.saketanand.setwise.ui.designsystem.components.ChartPoint
 import java.time.LocalDate
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 
 /** Everything [BodyScreen] draws. */
 @Immutable
@@ -42,14 +48,15 @@ data class LatestBody(
     val visceralFat: Double? = null,
 )
 
-/** A body check being entered or checked: typed in, or read from a report. */
+/** A body check being entered or checked: typed in, or read from a report. Serializable: it's kept if Android closes the app. */
+@Serializable
 @Immutable
 data class BodyEditor(
     /** Changes when a new sheet opens, so its fields start fresh. */
     val key: Long,
-    val day: LocalDate,
+    @Serializable(EpochDay::class) val day: LocalDate,
     /** Today, when the sheet opened: the latest day a reading can be for (#128). */
-    val latestDay: LocalDate,
+    @Serializable(EpochDay::class) val latestDay: LocalDate,
     val weightKg: Double? = null,
     val bodyFatPercent: Double? = null,
     val muscleMassKg: Double? = null,
@@ -70,6 +77,12 @@ data class BodyEditor(
     val isEmpty: Boolean = false,
 ) {
     val isInvalid: Boolean get() = invalidFields.isNotEmpty() || isEmpty
+}
+
+private object EpochDay : KSerializer<LocalDate> {
+    override val descriptor = PrimitiveSerialDescriptor("EpochDay", PrimitiveKind.LONG)
+    override fun serialize(encoder: Encoder, value: LocalDate) = encoder.encodeLong(value.toEpochDay())
+    override fun deserialize(decoder: Decoder): LocalDate = LocalDate.ofEpochDay(decoder.decodeLong())
 }
 
 /** The values a body check sheet takes. */
