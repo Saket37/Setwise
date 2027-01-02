@@ -301,6 +301,19 @@ class WorkoutRepositoryTest {
     }
 
     @Test
+    fun deletingAWorkoutWhoseExerciseWasRemovedFirstGivesTheRecordBack() = runTest {
+        finishedWorkout(startedAt = 1_000, bench to listOf(60.0 to 8))
+        val monday = finishWithBench(startedAt = 3_000, kg = 90.0)
+        val wednesday = finishWithBench(startedAt = 5_000, kg = 80.0)
+        repository.removeExercise(repository.observeSession(monday).first()!!.exercises.single().id)
+        assertEquals(false, isRecord(wednesday))
+
+        assertTrue(repository.deleteFinishedWorkout(monday, exerciseIds = listOf(bench)))
+
+        assertEquals(true, isRecord(wednesday))
+    }
+
+    @Test
     fun movingAWorkoutEarlierChecksRecordsAgain() = runTest {
         finishedWorkout(startedAt = 1_000, bench to listOf(60.0 to 8))
         val first = finishWithBench(startedAt = 3_000, kg = 80.0)
