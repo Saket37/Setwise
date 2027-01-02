@@ -236,13 +236,17 @@ private val ATTACHMENT_WORDS = setOf("bar", "straight", "rope", "handle", "attac
 private val EQUIPMENT_WORDS = setOf("barbell", "dumbbell", "machine", "cable", "kettlebell", "smith", "ez", "bodyweight", "band") + ATTACHMENT_WORDS
 
 /**
- * One of the typed equipment words is in its name or is its equipment: "(Machine)" isn't the
- * bodyweight Crunch. An attachment alone fits anything whose name doesn't say what it's done with,
- * and a "bar" may be a barbell.
+ * What's typed it's done with is in its name or is its equipment: "(Machine)" isn't the bodyweight
+ * Crunch, and "(Cable - Bar)" isn't the barbell one. An attachment alone fits anything whose name
+ * doesn't say what it's done with, and a "bar" may be a barbell.
  */
 private fun Exercise.isDoneWith(gear: Collection<String>): Boolean {
     val nameWords = ExerciseNames.words(name)
     val own = nameWords + ExerciseNames.words(equipment)
-    val fitsAttachment = gear.all { it in ATTACHMENT_WORDS } && nameWords.none { it in EQUIPMENT_WORDS }
-    return gear.isEmpty() || fitsAttachment || gear.any { it in own || (it == "bar" && "barbell" in own) }
+    val (attachments, kinds) = gear.partition { it in ATTACHMENT_WORDS }
+    return when {
+        kinds.isNotEmpty() -> kinds.any { it in own }
+        attachments.isEmpty() || nameWords.none { it in EQUIPMENT_WORDS } -> true
+        else -> attachments.any { it in own || (it == "bar" && "barbell" in own) }
+    }
 }

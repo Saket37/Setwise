@@ -74,7 +74,7 @@ class ExerciseNamesTest {
         assertEquals("Barbell Curl", ExerciseNames.onlyOneBesidesEquipment("Bicep Curl (Barbell)", curls)?.name)
         assertTrue(ExerciseNames.sameName("Skullcrusher", "Skull Crusher"))
         assertEquals(false, ExerciseNames.coversAll("Preacher Curl (Barbell)", curls.first()))
-        val pushdowns = listOf("Triceps Pushdown (Rope)", "Triceps Pushdown (Bar)").mapIndexed { i, name -> library.first().copy(id = 300L + i, name = name) }
+        val pushdowns = listOf("Triceps Pushdown (Rope)", "Triceps Pushdown (Bar)").mapIndexed { i, name -> library.first().copy(id = 300L + i, name = name, equipment = "Cable") }
         assertEquals("Triceps Pushdown (Bar)", ExerciseNames.onlyOneBesidesEquipment("Triceps Pushdown (Cable - Straight Bar)", pushdowns)?.name)
     }
 
