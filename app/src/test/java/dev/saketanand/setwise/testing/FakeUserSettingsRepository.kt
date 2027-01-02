@@ -6,17 +6,18 @@ import dev.saketanand.setwise.domain.model.UserSettings
 import dev.saketanand.setwise.domain.model.WeeklyRecap
 import dev.saketanand.setwise.domain.repository.UserSettingsRepository
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
 /** In-memory settings, with the same validation as the real one. */
-class FakeUserSettingsRepository(initial: UserSettings = UserSettings()) : UserSettingsRepository {
+class FakeUserSettingsRepository(initial: UserSettings = UserSettings(), private val now: () -> Instant = Instant::now) : UserSettingsRepository {
     override val settings = MutableStateFlow(initial)
 
-    override suspend fun setBodyWeightKg(kg: Double?): Boolean {
+    override suspend fun setBodyWeightKg(kg: Double?, measuredAt: Instant?): Boolean {
         if (kg != null && kg !in UserSettings.BODY_WEIGHT_RANGE_KG) return false
-        settings.update { it.copy(bodyWeightKg = kg) }
+        settings.update { it.copy(bodyWeightKg = kg, bodyWeightAt = measuredAt ?: now()) }
         return true
     }
 

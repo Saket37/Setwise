@@ -301,7 +301,7 @@ class BackupRepositoryTest {
         private val store = PreferenceDataStoreFactory.create(produceFile = { File(folder.root, "$name.preferences_pb") })
         val db = Room.inMemoryDatabaseBuilder(context, SetwiseDatabase::class.java).allowMainThreadQueries().build()
         val exercises = db.exerciseDao()
-        val settings: UserSettingsRepository = DataStoreUserSettingsRepository(store)
+        val settings: UserSettingsRepository = DataStoreUserSettingsRepository(store, FixedNow)
         val seeder = ExerciseSeeder(context, exercises, SeedPreferences(store), Json { ignoreUnknownKeys = true }, dispatcher)
         val backups = BackupRepositoryImpl(db, wrapSettings(settings), seeder, UserFiles(context, dispatcher), FixedNow, dispatcher)
 

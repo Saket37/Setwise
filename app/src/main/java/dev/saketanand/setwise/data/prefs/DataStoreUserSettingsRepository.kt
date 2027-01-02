@@ -14,7 +14,9 @@ import dev.saketanand.setwise.domain.model.Sex
 import dev.saketanand.setwise.domain.model.UserSettings
 import dev.saketanand.setwise.domain.model.WeeklyRecap
 import dev.saketanand.setwise.domain.repository.UserSettingsRepository
+import dev.saketanand.setwise.util.DateProvider
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -25,6 +27,7 @@ import kotlinx.coroutines.flow.map
  */
 class DataStoreUserSettingsRepository(
     private val dataStore: DataStore<Preferences>,
+    private val dateProvider: DateProvider,
 ) : UserSettingsRepository {
 
     override val settings: Flow<UserSettings> = dataStore.data.map { prefs ->
@@ -38,6 +41,7 @@ class DataStoreUserSettingsRepository(
             restVibrate = prefs[REST_VIBRATE] ?: true,
             workoutNotification = prefs[WORKOUT_NOTIFICATION] ?: true,
             bodyWeightKg = prefs[BODY_WEIGHT_KG],
+            bodyWeightAt = prefs[BODY_WEIGHT_AT]?.let(Instant::ofEpochMilli),
             trainingDays = prefs[TRAINING_DAYS].orEmpty()
                 .mapNotNull { name -> DayOfWeek.entries.firstOrNull { it.name == name } }
                 .toSet(),
@@ -50,9 +54,12 @@ class DataStoreUserSettingsRepository(
         )
     }
 
-    override suspend fun setBodyWeightKg(kg: Double?): Boolean {
+    override suspend fun setBodyWeightKg(kg: Double?, measuredAt: Instant?): Boolean {
         if (kg != null && kg !in UserSettings.BODY_WEIGHT_RANGE_KG) return false
-        dataStore.edit { prefs -> if (kg == null) prefs.remove(BODY_WEIGHT_KG) else prefs[BODY_WEIGHT_KG] = kg }
+        dataStore.edit { prefs ->
+            prefs.setOrRemove(BODY_WEIGHT_KG, kg)
+            prefs[BODY_WEIGHT_AT] = (measuredAt ?: dateProvider.now()).toEpochMilli()
+        }
         return true
     }
 
@@ -130,6 +137,8 @@ class DataStoreUserSettingsRepository(
             prefs.setOrRemove(SEX, settings.sex?.name)
             prefs.setOrRemove(HEIGHT_CM, settings.heightCm?.takeIf { it in BodyRules.HEIGHT_CM })
             prefs.setOrRemove(BODY_WEIGHT_KG, settings.bodyWeightKg?.takeIf { it in UserSettings.BODY_WEIGHT_RANGE_KG })
+            // A restored weight stays until there's a newer one.
+            prefs.setOrRemove(BODY_WEIGHT_AT, dateProvider.now().toEpochMilli().takeIf { BODY_WEIGHT_KG in prefs })
             prefs[TRAINING_DAYS] = settings.trainingDays.mapTo(HashSet()) { it.name }
             prefs[NO_FIXED_TRAINING_DAYS] = settings.noFixedTrainingDays && settings.trainingDays.isEmpty()
             prefs[ASK_ABOUT_UNLOGGED_DAYS] = settings.askAboutUnloggedDays
@@ -159,6 +168,7 @@ class DataStoreUserSettingsRepository(
         val SEX = stringPreferencesKey("sex")
         val HEIGHT_CM = doublePreferencesKey("height_cm")
         val BODY_WEIGHT_KG = doublePreferencesKey("body_weight_kg")
+        val BODY_WEIGHT_AT = longPreferencesKey("body_weight_at")
         val TRAINING_DAYS = stringSetPreferencesKey("training_days")
         val NO_FIXED_TRAINING_DAYS = booleanPreferencesKey("no_fixed_training_days")
         val ASK_ABOUT_UNLOGGED_DAYS = booleanPreferencesKey("ask_about_unlogged_days")

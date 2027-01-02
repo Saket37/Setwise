@@ -7,10 +7,15 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import dev.saketanand.setwise.domain.model.Sex
 import dev.saketanand.setwise.domain.model.UserSettings
 import dev.saketanand.setwise.domain.model.WeeklyRecap
+import dev.saketanand.setwise.util.DateProvider
 import java.io.File
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,6 +32,7 @@ class DataStoreUserSettingsRepositoryTest {
 
     private fun newRepository() = DataStoreUserSettingsRepository(
         PreferenceDataStoreFactory.create(produceFile = { File(folder.root, "test.preferences_pb") }),
+        FixedNow,
     )
 
     @Test
@@ -77,7 +83,7 @@ class DataStoreUserSettingsRepositoryTest {
         repository.setOnboardingDone()
 
         assertEquals(
-            UserSettings(72.5, setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY), askAboutUnloggedDays = false, onboardingDone = true),
+            UserSettings(72.5, setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY), askAboutUnloggedDays = false, onboardingDone = true, bodyWeightAt = FixedNow.now()),
             repository.settings.first(),
         )
     }
@@ -92,6 +98,24 @@ class DataStoreUserSettingsRepositoryTest {
 
         repository.setBodyWeightKg(null)
         assertNull(repository.settings.first().bodyWeightKg)
+    }
+
+    @Test
+    fun `when the body weight is from is kept with it, also once it's removed or restored`() = runTest {
+        val repository = newRepository()
+        val measured = Instant.parse("2026-10-01T07:00:00Z")
+
+        repository.setBodyWeightKg(70.0, measured)
+        assertEquals(measured, repository.settings.first().bodyWeightAt)
+        repository.setBodyWeightKg(7.0) // rejected
+        assertEquals(measured, repository.settings.first().bodyWeightAt)
+        repository.setBodyWeightKg(null)
+        assertEquals(FixedNow.now(), repository.settings.first().bodyWeightAt)
+
+        repository.restore(UserSettings(name = "No weight"))
+        assertNull(repository.settings.first().bodyWeightAt)
+        repository.restore(UserSettings(bodyWeightKg = 71.0))
+        assertEquals(FixedNow.now(), repository.settings.first().bodyWeightAt)
     }
 
     @Test
@@ -170,8 +194,14 @@ class DataStoreUserSettingsRepositoryTest {
             it[stringPreferencesKey("sex")] = "Unknown"
         }
 
-        val saved = DataStoreUserSettingsRepository(dataStore).settings.first()
+        val saved = DataStoreUserSettingsRepository(dataStore, FixedNow).settings.first()
         assertEquals(setOf(DayOfWeek.MONDAY), saved.trainingDays)
         assertNull(saved.sex)
+    }
+
+    private object FixedNow : DateProvider {
+        override val zone: ZoneId = ZoneId.of("UTC")
+        override fun now(): Instant = Instant.parse("2026-10-05T18:00:00Z")
+        override fun today(): Flow<LocalDate> = flowOf(LocalDate.of(2026, 10, 5))
     }
 }
