@@ -1,6 +1,7 @@
 package dev.saketanand.setwise.ui.summary
 
 import dev.saketanand.setwise.domain.ai.CalorieEstimator
+import dev.saketanand.setwise.domain.health.HeartRateCalories
 import dev.saketanand.setwise.domain.model.CalorieFormula
 import dev.saketanand.setwise.domain.model.ExerciseType
 import dev.saketanand.setwise.domain.model.PreviousSet
@@ -39,6 +40,7 @@ fun WorkoutSession.toSummaryUi(zone: ZoneId): WorkoutSummaryUiState {
         caloriesSource = when (caloriesSource) {
             CalorieEstimator.MODEL_SOURCE -> CaloriesSourceUi.OnDevice
             CalorieFormula.SOURCE -> CaloriesSourceUi.Formula
+            HeartRateCalories.SOURCE -> CaloriesSourceUi.HeartRate
             else -> null
         },
         records = exercises.mapNotNull { exercise ->

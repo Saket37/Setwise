@@ -5,13 +5,20 @@ import dev.saketanand.setwise.domain.ai.DownloadState
 import dev.saketanand.setwise.domain.ai.ModelAvailability
 import dev.saketanand.setwise.domain.ai.ModelDownload
 import dev.saketanand.setwise.domain.ai.ModelDownloader
+import dev.saketanand.setwise.domain.health.HealthAvailability
+import dev.saketanand.setwise.domain.health.HealthFeature
+import dev.saketanand.setwise.domain.health.HealthSwitches
+import dev.saketanand.setwise.domain.health.HealthSync
 import dev.saketanand.setwise.domain.model.BodyMeasurement
 import dev.saketanand.setwise.domain.model.Sex
 import dev.saketanand.setwise.domain.model.UserSettings
 import dev.saketanand.setwise.domain.repository.BodyRepository
 import dev.saketanand.setwise.domain.repository.UserSettingsRepository
+import dev.saketanand.setwise.testing.FakeHealthPreferences
+import dev.saketanand.setwise.testing.FakeHealthStore
 import dev.saketanand.setwise.testing.FakeOnDeviceModel
 import dev.saketanand.setwise.testing.FakeUserSettingsRepository
+import dev.saketanand.setwise.testing.StubWorkoutRepository
 import dev.saketanand.setwise.util.DateProvider
 import java.time.DayOfWeek
 import java.time.Instant
@@ -49,7 +56,12 @@ class SettingsViewModelTest {
 
     private val model = FakeOnDeviceModel(ModelAvailability.Downloadable)
 
-    private fun TestScope.viewModel() = SettingsViewModel(settings, model, ModelDownloader(model, backgroundScope), FixedDates, NoBody).also { vm ->
+    private val health = FakeHealthStore(allowed = emptySet())
+    private val healthPreferences = FakeHealthPreferences()
+    private val healthSync = HealthSync(health, healthPreferences, StubWorkoutRepository(), settings, NoBody, FixedDates)
+    private val switches = HealthSwitches(health, healthPreferences, healthSync, FixedDates)
+
+    private fun TestScope.viewModel() = SettingsViewModel(settings, model, ModelDownloader(model, backgroundScope), FixedDates, NoBody, switches).also { vm ->
         backgroundScope.launch { vm.state.collect {} }
     }
 
@@ -90,6 +102,102 @@ class SettingsViewModelTest {
 
         assertEquals(DownloadState.Failed(DownloadFailure.NotEnoughSpace), vm.state.value.ai.download)
         assertEquals(true, vm.state.value.ai.canDownload)
+    }
+
+    @Test
+    fun `a Health Connect switch asks for its permission, and turns on once it's given`() = runTest(dispatcher) {
+        val vm = viewModel()
+        val events = mutableListOf<SettingsEvent>()
+        backgroundScope.launch { vm.events.collect { events += it } }
+        vm.onAction(SettingsAction.OnScreenResumed)
+
+        vm.onAction(SettingsAction.OnHealthSwitch(HealthFeature.SaveWorkouts, on = true))
+        assertEquals(listOf(SettingsEvent.AskForHealthPermissions(HealthFeature.SaveWorkouts, setOf("allow SaveWorkouts"))), events)
+        assertEquals(emptySet<HealthFeature>(), vm.state.value.health.active)
+
+        health.allowed = setOf(HealthFeature.SaveWorkouts)
+        vm.onAction(SettingsAction.OnHealthPermissionsAnswered(HealthFeature.SaveWorkouts))
+        assertEquals(setOf(HealthFeature.SaveWorkouts), vm.state.value.health.active)
+        assertNull(vm.state.value.editor)
+        // Workouts from the start of today on (the day is UTC's in this test).
+        assertEquals(FixedDates.now().atZone(FixedDates.zone).toLocalDate().atStartOfDay(FixedDates.zone).toInstant(), healthPreferences.settings.value.savingSince)
+
+        vm.onAction(SettingsAction.OnHealthSwitch(HealthFeature.SaveWorkouts, on = false))
+        assertEquals(emptySet<HealthFeature>(), vm.state.value.health.active)
+
+        vm.onAction(SettingsAction.OnHealthSwitch(HealthFeature.SaveWorkouts, on = true)) // still allowed: not asked again
+        assertEquals(1, events.size)
+        assertEquals(setOf(HealthFeature.SaveWorkouts), vm.state.value.health.active)
+    }
+
+    @Test
+    fun `refusing says what's needed, and leaves the switch off`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onAction(SettingsAction.OnHealthSwitch(HealthFeature.HeartRate, on = true))
+
+        vm.onAction(SettingsAction.OnHealthPermissionsAnswered(HealthFeature.HeartRate))
+
+        assertEquals(SettingsEditor.HealthNotAllowed(HealthFeature.HeartRate), vm.state.value.editor)
+        assertEquals(emptySet<HealthFeature>(), healthPreferences.settings.value.on)
+        vm.onAction(SettingsAction.OnDismissEditor)
+        assertNull(vm.state.value.editor)
+    }
+
+    @Test
+    fun `a permission taken away in Health Connect shows when coming back, and is given again`() = runTest(dispatcher) {
+        health.allowed = HealthFeature.entries.toSet()
+        val vm = viewModel()
+        HealthFeature.entries.forEach { vm.onAction(SettingsAction.OnHealthSwitch(it, on = true)) }
+        assertEquals(HealthFeature.entries.toSet(), vm.state.value.health.active)
+
+        health.allowed = setOf(HealthFeature.BodyWeight)
+        vm.onAction(SettingsAction.OnScreenResumed)
+        assertEquals(setOf(HealthFeature.BodyWeight), vm.state.value.health.active)
+        assertEquals(setOf(HealthFeature.SaveWorkouts, HealthFeature.HeartRate), vm.state.value.health.blocked)
+
+        health.allowed = HealthFeature.entries.toSet()
+        vm.onAction(SettingsAction.OnScreenResumed)
+        assertEquals(HealthFeature.entries.toSet(), vm.state.value.health.active)
+    }
+
+    @Test
+    fun `allowing it again also saves the workouts logged while it was blocked`() = runTest(dispatcher) {
+        val lastWeek = FixedDates.now().minusSeconds(7 * 86_400)
+        healthPreferences.setSavingSince(lastWeek)
+        healthPreferences.setOn(HealthFeature.SaveWorkouts, true)
+        health.allowed = setOf(HealthFeature.SaveWorkouts) // just given again
+        val vm = viewModel()
+
+        vm.onAction(SettingsAction.OnHealthPermissionsAnswered(HealthFeature.SaveWorkouts))
+
+        assertEquals(lastWeek, healthPreferences.settings.value.savingSince)
+    }
+
+    @Test
+    fun `Health Connect missing or not answering leaves the rest of Settings working`() = runTest(dispatcher) {
+        health.failure = IllegalStateException("updating")
+        healthPreferences.setOn(HealthFeature.HeartRate, true)
+        val vm = viewModel()
+        assertNull(vm.state.value.health.availability) // not checked yet
+        vm.onAction(SettingsAction.OnScreenResumed)
+        assertEquals(HealthAvailability.Available, vm.state.value.health.availability)
+        assertEquals(70.0, vm.state.value.bodyWeightKg)
+
+        health.availability = HealthAvailability.NeedsInstall
+        vm.onAction(SettingsAction.OnScreenResumed)
+        assertEquals(HealthAvailability.NeedsInstall, vm.state.value.health.availability)
+        assertEquals(emptySet<HealthFeature>(), vm.state.value.health.active)
+    }
+
+    @Test
+    fun `calories from heart rate say what the profile lacks`() = runTest(dispatcher) {
+        val vm = viewModel()
+        assertTrue(vm.state.value.health.isProfileIncomplete) // only the weight so far
+
+        settings.setSex(Sex.Female)
+        settings.setAge(30, LocalDate.of(2026, 10, 3))
+
+        assertFalse(vm.state.value.health.isProfileIncomplete)
     }
 
     @Test
@@ -270,7 +378,7 @@ class SettingsViewModelTest {
         val broken = object : UserSettingsRepository by FakeUserSettingsRepository() {
             override val settings: Flow<UserSettings> = flow { error("Unreadable DataStore") }
         }
-        val vm = SettingsViewModel(broken, model, ModelDownloader(model, backgroundScope), FixedDates, NoBody)
+        val vm = SettingsViewModel(broken, model, ModelDownloader(model, backgroundScope), FixedDates, NoBody, switches)
         backgroundScope.launch { vm.state.collect {} }
 
         assertFalse(vm.state.value.isLoading)

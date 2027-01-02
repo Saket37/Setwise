@@ -7,6 +7,7 @@ import dev.saketanand.setwise.domain.ai.DownloadState
 import dev.saketanand.setwise.domain.ai.ModelAvailability
 import dev.saketanand.setwise.domain.ai.ModelDownloader
 import dev.saketanand.setwise.domain.ai.OnDeviceModel
+import dev.saketanand.setwise.domain.health.HealthSwitches
 import dev.saketanand.setwise.domain.model.BodyRules
 import dev.saketanand.setwise.domain.model.WeeklySummaryRules
 import dev.saketanand.setwise.domain.repository.BodyRepository
@@ -16,11 +17,14 @@ import dev.saketanand.setwise.util.DateProvider
 import dev.saketanand.setwise.util.parseWeight
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -32,13 +36,23 @@ class SettingsViewModel(
     private val downloader: ModelDownloader,
     private val dateProvider: DateProvider,
     bodyRepository: BodyRepository,
+    private val healthSwitches: HealthSwitches,
 ) : ViewModel() {
+
+    private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
+    val events: Flow<SettingsEvent> = eventChannel.receiveAsFlow()
 
     private val editor = MutableStateFlow<SettingsEditor?>(null)
     private val availability = MutableStateFlow<ModelAvailability?>(null)
     private val ai = combine(availability, downloader.state) { availability, download -> AiStatusUi(availability, download) }
 
-    val state: StateFlow<SettingsUiState> = combine(userSettings.settings, editor, ai, bodyRepository.observeMeasurements()) { settings, editor, ai, body ->
+    val state: StateFlow<SettingsUiState> = combine(
+        userSettings.settings,
+        editor,
+        ai,
+        bodyRepository.observeMeasurements(),
+        healthSwitches.state,
+    ) { settings, editor, ai, body, health ->
         val today = dateProvider.now().atZone(dateProvider.zone).toLocalDate()
         SettingsUiState(
             isLoading = false,
@@ -60,6 +74,12 @@ class SettingsViewModel(
                 settings.weeklySummaryDismissedWeek == WeeklySummaryRules.lastWeekStart(dateProvider.now().atZone(dateProvider.zone).toLocalDate()),
             editor = editor,
             ai = ai,
+            health = HealthUi(
+                availability = health?.availability,
+                active = health?.active.orEmpty(),
+                blocked = health?.blocked.orEmpty(),
+                isProfileIncomplete = settings.ageOn(today) == null || settings.sex == null || settings.bodyWeightKg == null,
+            ),
         )
     }
         .catch { e ->
@@ -108,7 +128,7 @@ class SettingsViewModel(
                     }
                 }
             }
-            SettingsAction.OnBodyCompositionClick, SettingsAction.OnImportClick -> Unit
+            SettingsAction.OnBodyCompositionClick, SettingsAction.OnImportClick, SettingsAction.OnOpenHealthConnect -> Unit
             SettingsAction.OnShowWeeklySummary -> viewModelScope.launch { userSettings.setWeeklySummaryDismissed(null) }
             SettingsAction.OnBodyWeightClick -> editor.value = SettingsEditor.BodyWeight()
             is SettingsAction.OnSaveBodyWeight -> saveBodyWeight(action.text)
@@ -138,7 +158,21 @@ class SettingsViewModel(
             is SettingsAction.OnAskAboutUnloggedDaysChange -> save { userSettings.setAskAboutUnloggedDays(action.ask) }
 
             SettingsAction.OnDownloadModelClick -> if (state.value.ai.canDownload) downloader.start()
-            SettingsAction.OnScreenResumed -> refreshModel()
+            SettingsAction.OnScreenResumed -> {
+                refreshModel()
+                save { healthSwitches.check() }
+            }
+
+            is SettingsAction.OnHealthSwitch -> save {
+                if (!action.on) {
+                    healthSwitches.turnOff(action.feature)
+                } else if (!healthSwitches.turnOn(action.feature)) {
+                    eventChannel.send(SettingsEvent.AskForHealthPermissions(action.feature, healthSwitches.permissionsFor(action.feature)))
+                }
+            }
+            is SettingsAction.OnHealthPermissionsAnswered -> save {
+                if (!healthSwitches.turnOn(action.feature)) editor.value = SettingsEditor.HealthNotAllowed(action.feature)
+            }
 
             SettingsAction.OnDismissEditor -> editor.value = null
         }

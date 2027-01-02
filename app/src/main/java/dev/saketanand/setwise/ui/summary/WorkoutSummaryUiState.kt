@@ -106,4 +106,7 @@ enum class CaloriesSourceUi {
 
     /** MET / ACSM formulas. */
     Formula,
+
+    /** A watch's readings during the workout (Health Connect). */
+    HeartRate,
 }

@@ -1,12 +1,16 @@
 package dev.saketanand.setwise.di
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
 import dev.saketanand.setwise.data.dev.DevDataSeeder
 import dev.saketanand.setwise.data.files.ContentResolverFileTextReader
+import dev.saketanand.setwise.data.health.DataStoreHealthPreferences
+import dev.saketanand.setwise.data.health.HealthConnectStore
 import dev.saketanand.setwise.data.local.SetwiseDatabase
 import dev.saketanand.setwise.data.prefs.DataStoreUserSettingsRepository
 import dev.saketanand.setwise.data.prefs.LegacyBodyMeasurements
@@ -37,6 +41,10 @@ import dev.saketanand.setwise.domain.ai.TextReader
 import dev.saketanand.setwise.domain.ai.WeeklyRecapWriter
 import dev.saketanand.setwise.domain.ai.WorkoutImporter
 import dev.saketanand.setwise.domain.ai.WorkoutInsightWriter
+import dev.saketanand.setwise.domain.health.HealthPreferences
+import dev.saketanand.setwise.domain.health.HealthStore
+import dev.saketanand.setwise.domain.health.HealthSwitches
+import dev.saketanand.setwise.domain.health.HealthSync
 import dev.saketanand.setwise.domain.repository.BodyRepository
 import dev.saketanand.setwise.domain.repository.DayMarkRepository
 import dev.saketanand.setwise.domain.repository.ExerciseEditor
@@ -58,6 +66,7 @@ import dev.saketanand.setwise.util.DateProvider
 import dev.saketanand.setwise.util.ElapsedClock
 import dev.saketanand.setwise.util.SystemDateProvider
 import dev.saketanand.setwise.util.SystemElapsedClock
+import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -102,6 +111,20 @@ val appModule = module {
     single { ModelDownloader(get(), get(ApplicationScope)) }
     factoryOf(::AiCheck) // debug launch extra only (MainActivity)
     singleOf(::CalorieSync)
+
+    // Health Connect: workouts out, heart rate and body weight in.
+    single<HealthStore> { HealthConnectStore(androidContext(), get()) }
+    // A file of its own, out of Android's backup: another phone has other permissions and records.
+    single<HealthPreferences> {
+        DataStoreHealthPreferences(
+            PreferenceDataStoreFactory.create(ReplaceFileCorruptionHandler { emptyPreferences() }) {
+                File(androidContext().noBackupFilesDir, "health.preferences_pb")
+            },
+        )
+    }
+    singleOf(::HealthSync)
+    singleOf(::HealthSwitches)
+
     single<NotificationPermission> { AndroidNotificationPermission(androidContext()) }
     single { RestTimerCoordinator(androidContext(), get(), get(), get(), get(), get(), CoroutineScope(SupervisorJob() + get<CoroutineDispatcher>(MainDispatcher))) } bind
         RestNotificationRefresher::class

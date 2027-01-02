@@ -3,6 +3,7 @@ package dev.saketanand.setwise.data.local
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import app.cash.turbine.test
 import dev.saketanand.setwise.data.local.entity.ExerciseEntity
 import dev.saketanand.setwise.data.local.entity.SetEntity
 import dev.saketanand.setwise.data.local.entity.TemplateExerciseEntity
@@ -13,6 +14,7 @@ import dev.saketanand.setwise.data.repository.WorkoutRepositoryImpl
 import dev.saketanand.setwise.domain.model.CalorieEstimate
 import dev.saketanand.setwise.domain.model.CardioValues
 import dev.saketanand.setwise.domain.model.ExerciseType
+import dev.saketanand.setwise.domain.model.FinishedWorkoutStamp
 import dev.saketanand.setwise.domain.model.Intensity
 import dev.saketanand.setwise.domain.model.PreviousSet
 import dev.saketanand.setwise.domain.model.SetFact
@@ -355,6 +357,54 @@ class WorkoutRepositoryTest {
         val cleared = repository.observeSession(model).first()!!
         assertEquals(listOf(null, null, null), listOf(cleared.calories, cleared.intensity, cleared.caloriesSource))
         assertEquals(200, repository.observeSession(untouched).first()!!.calories)
+    }
+
+    @Test
+    fun aFinishedWorkoutsContentChangesWithAnythingInIt() = runTest {
+        val id = finishWithBench(startedAt = 5_000, kg = 60.0)
+        finishWithBench(startedAt = 1_000, kg = 50.0) // before `from`
+        repository.startWorkout(templateId = null, startedAt = Instant.ofEpochMilli(9_000)) // still running
+        suspend fun content() = repository.getFinishedContents(from = Instant.ofEpochMilli(5_000)).also { assertEquals(setOf(id), it.keys) }.getValue(id)
+        val seen = mutableListOf(content())
+        suspend fun changes(what: String, change: suspend () -> Unit) {
+            change()
+            assertFalse(what, content() in seen)
+            seen += content()
+            assertEquals(what, content(), content())
+        }
+
+        repository.addSet(repository.observeSession(id).first()!!.exercises.single().id)
+        val item = repository.observeSession(id).first()!!.exercises.single()
+        val (first, second) = item.sets
+        val done = Instant.ofEpochMilli(5_200)
+        changes("name") { repository.renameWorkout(id, "Renamed") }
+        changes("calories") { repository.setCalories(id, CalorieEstimate(300, Intensity.Moderate), "formula") }
+        changes("weight") { repository.setCompleted(first.id, done, 62.5, 8, null) }
+        changes("reps") { repository.setCompleted(first.id, done, 62.5, 9, null) }
+        changes("another set") { repository.setCompleted(second.id, done, 60.0, 8, null) }
+        changes("seconds") { repository.setCompleted(second.id, done, null, null, 45) }
+        changes("another exercise") { repository.logSets(id, null, squat, listOf(SetFact(100.0, 5, null)), done) }
+        changes("a removed exercise") { repository.removeExercise(item.id) }
+        changes("times") { repository.updateFinishedTimes(id, Instant.ofEpochMilli(5_001), Instant.ofEpochMilli(8_000)) }
+    }
+
+    @Test
+    fun finishedStampsComeAgainOnceEditedSetsAreSaved() = runTest {
+        val id = finishWithBench(startedAt = 1_000, kg = 60.0)
+        repository.setCalories(id, CalorieEstimate(300, Intensity.Moderate), "formula")
+        repository.startWorkout(templateId = null, startedAt = Instant.ofEpochMilli(9_000))
+
+        repository.observeFinishedStamps().test {
+            assertEquals(listOf(FinishedWorkoutStamp(id, Instant.ofEpochMilli(1_000), Instant.ofEpochMilli(1_600), 300, "formula")), awaitItem())
+
+            repository.finishEditing(id, emptyList())
+            assertNull(awaitItem().single().calories)
+            repository.finishEditing(id, emptyList()) // no calories to clear (no body weight): still told
+            assertEquals(listOf(id), awaitItem().map { it.id })
+
+            repository.deleteFinishedWorkout(id)
+            assertEquals(emptyList<FinishedWorkoutStamp>(), awaitItem())
+        }
     }
 
     @Test
