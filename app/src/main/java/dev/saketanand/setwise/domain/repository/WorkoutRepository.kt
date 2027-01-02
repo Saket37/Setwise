@@ -6,6 +6,7 @@ import dev.saketanand.setwise.domain.model.CardioEntry
 import dev.saketanand.setwise.domain.model.CardioValues
 import dev.saketanand.setwise.domain.model.ExerciseSession
 import dev.saketanand.setwise.domain.model.FinishedWorkout
+import dev.saketanand.setwise.domain.model.FinishedWorkoutStamp
 import dev.saketanand.setwise.domain.model.LoggedSetRecord
 import dev.saketanand.setwise.domain.model.RemovedSet
 import dev.saketanand.setwise.domain.model.SetFact
@@ -104,23 +105,37 @@ interface WorkoutRepository {
      * A finished workout's sets were edited (Summary → Edit sets): drops sets that aren't ticked
      * off and exercises left without sets, renumbers, rechecks records here and in later workouts
      * for [exerciseIds] (and what it has now), and clears the calorie estimate and insight.
+     * [keepOpenSets]: drops nothing, as editing may go on (the app is only left).
      * False if it isn't a finished workout.
      */
-    suspend fun finishEditing(workoutId: Long, exerciseIds: Collection<Long>): Boolean
+    suspend fun finishEditing(workoutId: Long, exerciseIds: Collection<Long>, keepOpenSets: Boolean = false): Boolean
 
     /** Deletes a running workout and everything in it. */
     suspend fun discardWorkout(workoutId: Long)
 
     /**
      * Deletes a finished workout (from its summary). Records of later workouts with the same
-     * exercises are checked again. Returns false if it wasn't a finished workout.
+     * exercises are checked again, and with [exerciseIds]: those it had before they were removed
+     * from it, when it's deleted while its sets are edited. Returns false if it wasn't a finished workout.
      */
-    suspend fun deleteFinishedWorkout(workoutId: Long): Boolean
+    suspend fun deleteFinishedWorkout(workoutId: Long, exerciseIds: Collection<Long> = emptyList()): Boolean
 
     /** Finished workouts that don't have a calorie estimate yet. */
     fun observeWorkoutsWithoutCalories(): Flow<List<Long>>
 
     suspend fun setCalories(workoutId: Long, estimate: CalorieEstimate, source: String)
+
+    /**
+     * All finished workouts, newest first: again whenever one is finished, deleted, estimated or
+     * corrected (also when only its sets were), but not for each set ticked off.
+     */
+    fun observeFinishedStamps(): Flow<List<FinishedWorkoutStamp>>
+
+    /**
+     * By workout id, for those started at or after [from]: a text of its name, times, calories and
+     * completed sets. Only to compare with an earlier one: it's different once any of them changes.
+     */
+    suspend fun getFinishedContents(from: Instant): Map<Long, String>
 
     /** Saves the on-device model's insight for the summary screen. */
     suspend fun setInsight(workoutId: Long, insight: String)

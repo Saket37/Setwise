@@ -3,6 +3,7 @@ package dev.saketanand.setwise.domain.ai
 import dev.saketanand.setwise.domain.model.BestSetFact
 import dev.saketanand.setwise.domain.model.BodyPart
 import dev.saketanand.setwise.domain.model.BodyPartChange
+import dev.saketanand.setwise.domain.model.Measure
 import dev.saketanand.setwise.domain.model.PlateauFact
 import dev.saketanand.setwise.domain.model.WeekFacts
 import dev.saketanand.setwise.testing.FakeOnDeviceModel
@@ -20,7 +21,7 @@ class WeeklyRecapDirectionTest {
 
     private val up = WeekFacts(
         LocalDate.of(2026, 9, 28), 4, Duration.ofMinutes(274), 2, 38_200.0, 8,
-        BestSetFact("Deadlift (Barbell)", 140.0, 5, null, isPr = true), BodyPartChange(BodyPart.Back, 12), PlateauFact(2, "Overhead Press (Barbell)", 4),
+        BestSetFact("Deadlift (Barbell)", 140.0, 5, null, isPr = true), BodyPartChange(BodyPart.Back, 12), PlateauFact(2, "Overhead Press (Barbell)", 4, Measure.Weight),
     )
 
     @Test

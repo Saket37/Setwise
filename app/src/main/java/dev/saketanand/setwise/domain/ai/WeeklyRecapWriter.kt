@@ -1,6 +1,7 @@
 package dev.saketanand.setwise.domain.ai
 
 import android.util.Log
+import dev.saketanand.setwise.domain.model.Measure
 import dev.saketanand.setwise.domain.model.WeekFacts
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -61,7 +62,10 @@ class WeeklyRecapWriter(private val model: OnDeviceModel) {
                 add("Best set: ${set.exerciseName} $what" + if (set.isPr) " (a record)" else "")
             }
             facts.bodyPartChange?.let { add("${it.part.name} volume: ${it.percent.change()} on the week before") }
-            facts.plateau?.let { add("Stalled: ${it.exerciseName}, flat for ${it.weeks} weeks (its plan: lighter weight, more reps)") }
+            facts.plateau?.let {
+                val plan = if (it.measure == Measure.Weight) "lighter weight, more reps" else "a harder variation for a few weeks"
+                add("Stalled: ${it.exerciseName}, flat for ${it.weeks} weeks (its plan: $plan)")
+            }
         }.joinToString("\n")
 
         /** The week against the plan, worked out here: a small model can't be trusted to compare. */

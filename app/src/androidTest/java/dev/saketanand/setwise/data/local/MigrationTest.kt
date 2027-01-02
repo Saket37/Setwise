@@ -82,8 +82,9 @@ class MigrationTest {
                 BodyMeasurementEntity(1, 20_000, 80.0, null, null, null, null, "Report", fitnessScore = 70),
                 listOf(BodySegmentEntity(1, "Trunk", 28.0, "Normal", 27.0, 11.2, "Over")), // and the segments table
             )
-            assertEquals(80.0, dao.newestWeightKg()!!, 0.0)
-            assertEquals("Trunk", dao.observeAll().first().single().segments.single().segment)
+            val report = dao.observeAll().first().single()
+            assertEquals(80.0, report.measurement.weightKg!!, 0.0)
+            assertEquals("Trunk", report.segments.single().segment)
             assertEquals("Legs", WorkoutRepositoryImpl(database, database.workoutDao(), database.templateDao()).observeSession(1).first()?.name) // kept
         } finally {
             database.close()
