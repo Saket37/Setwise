@@ -65,6 +65,7 @@ class EditFinishedWorkoutFlowTest {
     private lateinit var vm: ActiveWorkoutViewModel
     private var workoutId = 0L
     private var saved = false
+    private var closed = false
 
     /** A finished workout: one set of bench, 60 kg × 5. */
     @Before
@@ -151,6 +152,23 @@ class EditFinishedWorkoutFlowTest {
         assertEquals(listOf(60.0 to 5), storedSets().map { it.weightKg to it.reps })
     }
 
+    @Test
+    fun savingWithEverythingUntickedKeepsEditingOrDeletesTheWorkout() {
+        open()
+        compose.onNodeWithContentDescription("Set 1 done").performClick()
+        until("unticked") { vm.state.value.completedSets == 0 }
+
+        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Keep editing").performClick()
+        compose.waitForIdle()
+        assertEquals("still there, as it was", 60.0 to 5, storedSets().single().let { it.weightKg to it.reps })
+
+        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Delete workout").performClick()
+        until("closed") { closed }
+        assertEquals(null, runBlocking { workouts.observeSession(workoutId).first() })
+    }
+
     private fun open() {
         val model = FakeOnDeviceModel()
         vm = ActiveWorkoutViewModel(
@@ -170,7 +188,12 @@ class EditFinishedWorkoutFlowTest {
         compose.setContent {
             SetwiseTheme {
                 val state by vm.state.collectAsStateWithLifecycle()
-                LaunchedEffect(Unit) { vm.events.collect { if (it is ActiveWorkoutEvent.Finished) saved = true } }
+                LaunchedEffect(Unit) {
+                    vm.events.collect { event ->
+                        if (event is ActiveWorkoutEvent.Finished) saved = true
+                        if (event == ActiveWorkoutEvent.Closed) closed = true
+                    }
+                }
                 ActiveWorkoutScreen(uiState = state, onAction = vm::onAction)
             }
         }

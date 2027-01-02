@@ -17,7 +17,10 @@ sealed interface ActiveWorkoutAction {
 
     data object OnConfirmFinish : ActiveWorkoutAction
     data object OnDiscardWorkoutClick : ActiveWorkoutAction
+
+    /** Discard the running workout; while editing a finished one, delete it. */
     data object OnConfirmDiscard : ActiveWorkoutAction
+
     data object OnConfirmRemoveExercise : ActiveWorkoutAction
     data object OnDismissDialog : ActiveWorkoutAction
 

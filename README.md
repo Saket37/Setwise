@@ -2,7 +2,7 @@
 
 A workout tracker for Android that keeps logging fast and remembers what you lifted last time. It uses on-device AI (Gemini Nano) for summaries, suggestions and quick logging, so your training data never leaves the phone. Every AI feature also works without the model, using rules in code.
 
-> **Status:** the v1 features are built and in testing. What's left before a first release: the open bugs, screenshot tests in light and dark themes, body-composition progress, and release prep (R8, a release build). See the [roadmap](#roadmap).
+> **Status:** the v1 features are built and in testing. What's left before a first release: the open bugs, screenshot tests in light and dark themes, and a signed release. See the [roadmap](#roadmap).
 
 ## Features
 
@@ -96,7 +96,7 @@ These are the checks CI runs on every pull request:
 ANDROID_SERIAL=emulator-5554 ./gradlew connectedDebugAndroidTest
 ```
 
-CI also runs the instrumented tests on an API 34 emulator, plus CodeQL and a dependency vulnerability scan.
+CI also builds the release (shrunk by R8), runs the instrumented tests on an API 34 emulator, plus CodeQL and a dependency vulnerability scan.
 
 ### Development notes
 

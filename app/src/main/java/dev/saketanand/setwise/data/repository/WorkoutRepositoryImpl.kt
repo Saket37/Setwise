@@ -226,13 +226,13 @@ class WorkoutRepositoryImpl(
         if (recordSetIds.isNotEmpty()) workoutDao.markPersonalRecords(recordSetIds)
     }
 
-    override suspend fun deleteFinishedWorkout(workoutId: Long): Boolean =
+    override suspend fun deleteFinishedWorkout(workoutId: Long, exerciseIds: Collection<Long>): Boolean =
         database.withTransaction {
             val startedAt = workoutDao.startedAtOf(workoutId) ?: return@withTransaction false
-            val exerciseIds = workoutDao.exerciseIdsOf(workoutId)
+            val affected = (exerciseIds + workoutDao.exerciseIdsOf(workoutId)).distinct()
             if (workoutDao.deleteFinishedWorkout(workoutId) == 0) return@withTransaction false
             // Later records were measured against this workout's sets.
-            markRecordsFrom(exerciseIds, startedAt)
+            markRecordsFrom(affected, startedAt)
             true
         }
 

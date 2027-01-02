@@ -156,6 +156,9 @@
     <string name="nothing_logged_title">Nothing logged yet</string>
     <string name="nothing_logged_message">Tick off at least one set to finish, or discard this workout.</string>
     <string name="discard">Discard</string>
+    <!-- Saving edits to a finished workout with no sets left -->
+    <string name="nothing_left_title">No sets left</string>
+    <string name="nothing_left_message">Tick off at least one set to save, or delete %1$s. Deleting can\'t be undone.</string>
     <!-- "Discard workout" button. %1$s = workout name -->
     <string name="discard_workout_confirm_title">Discard %1$s?</string>
     <string name="discard_workout_confirm_message">Everything logged in this workout will be deleted. This can\'t be undone.</string>
@@ -210,6 +213,8 @@
     <string name="stat_duration">Duration</string>
     <string name="stat_volume">Volume</string>
     <string name="stat_sets">Sets</string>
+    <!-- Instead of the sets, when only cardio was done -->
+    <string name="stat_cardio">Time on cardio</string>
     <string name="stat_calories">Calories</string>
     <string name="unit_kg">kg</string>
     <string name="unit_kcal">kcal</string>
