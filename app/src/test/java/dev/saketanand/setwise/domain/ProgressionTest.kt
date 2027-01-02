@@ -127,6 +127,62 @@ class ProgressionTest {
         assertNull(Progression.plateau(ohp, flat.take(3), now))
     }
 
+    @Test
+    fun `bodyweight reps that hold while the added weight goes up aren't a plateau`() {
+        val pullUp = exercise("Pull-up", "Bodyweight", "Back", ExerciseType.BODYWEIGHT)
+        // Twice a week for 4 weeks at 5 reps, from nothing added to 20 kg.
+        val heavier = (1..9).map { i -> session(i * 3 + 1, kg((9 - i) * 2.5, 5, 5, 4)) }
+        assertNull(Progression.plateau(pullUp, heavier, now))
+
+        // As many reps with 10 kg all along is one.
+        val flat = (1..9).map { i -> session(i * 3 + 1, kg(10.0, 5, 5, 4)) }
+        assertEquals(3, Progression.plateau(pullUp, flat, now)?.weeks)
+
+        // So is stopping at 10 kg: from the first session with it, not the lighter ones before.
+        val stopped = (1..14).map { i -> session(i * 3 + 1, if (i < 10) kg(10.0, 5, 5, 4) else kg(5.0, 5, 5, 4)) }
+        assertEquals(stopped[8].startedAt to 9, Progression.plateau(pullUp, stopped, now)?.let { it.since to it.sessions })
+
+        // And going back to less weight without more reps: the lighter sessions count too.
+        val wentBack = (1..14).map { i -> session(i * 3 + 1, if (i < 10) kg(5.0, 5, 5, 4) else kg(10.0, 5, 5, 4)) }
+        assertEquals(wentBack[13].startedAt to 14, Progression.plateau(pullUp, wentBack, now)?.let { it.since to it.sessions })
+
+        // More reps week by week at the new weight, still fewer than without it.
+        val catchingUp = (1..14).map { i -> session(i * 3 + 1, if (i < 10) kg(10.0, 12 - i, 2) else bodyweight(15, 15, 12)) }
+        assertNull(Progression.plateau(pullUp, catchingUp, now))
+
+        // Also after a warm-up without weight, which has the same, higher reps every time.
+        val warmedUp = (1..9).map { i -> session(i * 3 + 1, bodyweight(15) + kg(20.0, 12 - i, 2)) }
+        assertNull(Progression.plateau(pullUp, warmedUp, now))
+        val warmedUpFlat = (1..9).map { i -> session(i * 3 + 1, bodyweight(15 - i) + kg(20.0, 5, 5, 4)) }
+        assertEquals(5.0, Progression.plateau(pullUp, warmedUpFlat, now)?.best)
+        // A heavier set that failed at the first rep changes nothing.
+        // Nor does one heavy set before the work: it's the same 3 reps each time, while the work goes up.
+        val topSet = (1..9).map { i -> session(i * 3 + 1, kg(20.0, 3) + kg(10.0, 12 - i, 12 - i, 11 - i)) }
+        assertNull(Progression.plateau(pullUp, topSet, now))
+        val failedOnce = (1..9).map { i -> session(i * 3 + 1, kg(20.0, 5, 5, 4) + if (i == 1) kg(30.0, 0) else emptyList()) }
+        assertEquals(5.0 to 9, Progression.plateau(pullUp, failedOnce, now)?.let { it.best to it.sessions })
+
+        // Without any weight, as before. Held for longer with a vest on is progress too.
+        assertEquals(3, Progression.plateau(pullUp, (1..9).map { i -> session(i * 3 + 1, bodyweight(9, 8, 7)) }, now)?.weeks)
+        val plank = exercise("Plank", "Bodyweight", "Core", ExerciseType.BODYWEIGHT, timed = true)
+        fun vest(kg: Double?) = listOf(LoggedSet(kg, null, 60, null), LoggedSet(kg, null, 45, null))
+        assertNull(Progression.plateau(plank, (1..9).map { i -> session(i * 3 + 1, vest((9 - i) * 1.0)) }, now))
+        assertEquals(3, Progression.plateau(plank, (1..9).map { i -> session(i * 3 + 1, vest(null)) }, now)?.weeks)
+    }
+
+    @Test
+    fun `a plateau says with how much weight, if it's the same all along`() {
+        val pullUp = exercise("Pull-up", "Bodyweight", "Back", ExerciseType.BODYWEIGHT)
+        fun added(sets: (Int) -> List<LoggedSet>) = Progression.plateau(pullUp, (1..9).map { i -> session(i * 3 + 1, sets(i)) }, now)!!.addedKg
+
+        assertEquals(20.0, added { bodyweight(15) + kg(20.0, 5, 5, 4) })
+        assertNull(added { bodyweight(9, 8, 7) })
+        assertNull(added { i -> if (i < 5) kg(5.0, 5, 5, 4) else kg(10.0, 5, 5, 4) })
+        // An estimated 1RM already counts the weight.
+        val bench = exercise("Bench Press", "Barbell", "Chest")
+        assertNull(Progression.plateau(bench, (1..9).map { i -> session(i * 3 + 1, kg(60.0, 5, 5, 4)) }, now)!!.addedKg)
+    }
+
     private fun warmUp() = listOf(LoggedSet(40.0, 10, null, null))
     private fun kg(weight: Double, vararg reps: Int) = reps.map { LoggedSet(weight, it, null, null) }
     private fun bodyweight(vararg reps: Int) = reps.map { LoggedSet(null, it, null, null) }

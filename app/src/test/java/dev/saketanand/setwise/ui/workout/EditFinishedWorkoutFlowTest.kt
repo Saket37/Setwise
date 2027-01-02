@@ -4,6 +4,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -65,6 +67,7 @@ class EditFinishedWorkoutFlowTest {
     private lateinit var vm: ActiveWorkoutViewModel
     private var workoutId = 0L
     private var saved = false
+    private var closed = false
 
     /** A finished workout: one set of bench, 60 kg × 5. */
     @Before
@@ -151,6 +154,43 @@ class EditFinishedWorkoutFlowTest {
         assertEquals(listOf(60.0 to 5), storedSets().map { it.weightKg to it.reps })
     }
 
+    @Test
+    fun savingWithAnOpenSetAsksAboutSavingNotFinishing() {
+        open()
+        compose.onNodeWithText("Add set").performScrollTo().performClick()
+        until("the new row") { compose.onAllNodesWithContentDescription("Weight in kg, set 2").fetchSemanticsNodes().isNotEmpty() }
+
+        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Save changes?").assertExists()
+        compose.onNodeWithText("1 set isn't ticked off and will be removed.").assertExists()
+        compose.onNodeWithText("Finish").assertDoesNotExist()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        assertEquals("nothing removed yet", 2, storedSets().size)
+
+        compose.onNodeWithText("Save").performClick()
+        compose.onAllNodesWithText("Save").onLast().performClick() // the dialog's
+        until("saved") { saved }
+        assertEquals(listOf(60.0 to 5), storedSets().map { it.weightKg to it.reps })
+    }
+
+    @Test
+    fun savingWithEverythingUntickedKeepsEditingOrDeletesTheWorkout() {
+        open()
+        compose.onNodeWithContentDescription("Set 1 done").performClick()
+        until("unticked") { vm.state.value.completedSets == 0 }
+
+        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Keep editing").performClick()
+        compose.waitForIdle()
+        assertEquals("still there, as it was", 60.0 to 5, storedSets().single().let { it.weightKg to it.reps })
+
+        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Delete workout").performClick()
+        until("closed") { closed }
+        assertEquals(null, runBlocking { workouts.observeSession(workoutId).first() })
+    }
+
     private fun open() {
         val model = FakeOnDeviceModel()
         vm = ActiveWorkoutViewModel(
@@ -170,7 +210,12 @@ class EditFinishedWorkoutFlowTest {
         compose.setContent {
             SetwiseTheme {
                 val state by vm.state.collectAsStateWithLifecycle()
-                LaunchedEffect(Unit) { vm.events.collect { if (it is ActiveWorkoutEvent.Finished) saved = true } }
+                LaunchedEffect(Unit) {
+                    vm.events.collect { event ->
+                        if (event is ActiveWorkoutEvent.Finished) saved = true
+                        if (event == ActiveWorkoutEvent.Closed) closed = true
+                    }
+                }
                 ActiveWorkoutScreen(uiState = state, onAction = vm::onAction)
             }
         }

@@ -9,6 +9,9 @@ sealed interface ActiveWorkoutAction {
     // Header
 
     data object OnFinishClick : ActiveWorkoutAction
+
+    /** Another screen or app is in front, or the phone is locked. */
+    data object OnLeftScreen : ActiveWorkoutAction
     data object OnStartTimeClick : ActiveWorkoutAction
     data class OnStartTimeChange(val time: LocalTime) : ActiveWorkoutAction
     data object OnStartTimePickerDismiss : ActiveWorkoutAction
@@ -17,7 +20,10 @@ sealed interface ActiveWorkoutAction {
 
     data object OnConfirmFinish : ActiveWorkoutAction
     data object OnDiscardWorkoutClick : ActiveWorkoutAction
+
+    /** Discard the running workout; while editing a finished one, delete it. */
     data object OnConfirmDiscard : ActiveWorkoutAction
+
     data object OnConfirmRemoveExercise : ActiveWorkoutAction
     data object OnDismissDialog : ActiveWorkoutAction
 

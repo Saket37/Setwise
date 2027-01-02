@@ -59,6 +59,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import dev.saketanand.setwise.R
@@ -145,6 +147,7 @@ fun ActiveWorkoutScreenRoot(
     val minimize = dropUnlessResumed(block = onMinimize)
     // Editing a finished workout: the system back saves too (the edits are already written).
     BackHandler(enabled = uiState.isEditingFinished) { viewModel.onAction(ActiveWorkoutAction.OnFinishClick) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onAction(ActiveWorkoutAction.OnLeftScreen) }
     val addExercises = dropUnlessResumed(block = onAddExercises)
 
     // The quick-log line lives here (typing stays in sync); changing it drops a card about the old one.
@@ -304,7 +307,7 @@ fun ActiveWorkoutScreen(
         }
     }
 
-    uiState.dialog?.let { ActiveWorkoutDialogs(dialog = it, workoutName = uiState.name, onAction = onAction) }
+    uiState.dialog?.let { ActiveWorkoutDialogs(dialog = it, workoutName = uiState.name, isEditingFinished = uiState.isEditingFinished, onAction = onAction) }
 
     if (uiState.isStartTimePickerVisible && uiState.startTime != null) {
         val clock = LocalWallClock.current

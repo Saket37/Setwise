@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
@@ -46,14 +48,24 @@ fun SetwiseTextField(
     placeholder: String = "",
     maxLength: Int = 60,
 ) {
-    // Keep the selection between edits; the caller only deals in text.
+    // The field has the text and the selection; the caller only deals in text. What's typed comes
+    // back as [value] a moment later, when there may be more of it already: only a text that wasn't
+    // typed here (a loaded name) replaces the field's.
     var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
-    if (field.text != value) field = field.copy(text = value, selection = TextRange(value.length))
+    val typed = remember { mutableSetOf<String>() }
+    LaunchedEffect(value) {
+        if (value != field.text && value !in typed) field = TextFieldValue(value, TextRange(value.length))
+        if (value == field.text) typed.clear() // the caller has caught up
+    }
     SetwiseTextField(
         value = field,
         onValueChange = {
+            val isNewText = it.text != field.text
             field = it
-            if (it.text != value) onValueChange(it.text)
+            if (isNewText) {
+                typed += it.text
+                onValueChange(it.text)
+            }
         },
         label = label,
         modifier = modifier,
@@ -75,6 +87,10 @@ fun SetwiseTextField(
     placeholder: String = "",
     maxLength: Int = 60,
     focusRequester: FocusRequester? = null,
+    /** Another one on a surface that has this colour itself, e.g. a dialog. */
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    /** The keyboard's ✓. On its own it only closes the keyboard. */
+    onDone: (() -> Unit)? = null,
 ) {
     val focus = LocalFocusManager.current
     val textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
@@ -91,12 +107,12 @@ fun SetwiseTextField(
             singleLine = true,
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+            keyboardActions = KeyboardActions(onDone = { onDone?.invoke() ?: focus.clearFocus() }),
             decorationBox = { innerTextField ->
                 Box(
                     modifier = Modifier
                         .heightIn(min = 52.dp)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium)
+                        .background(containerColor, MaterialTheme.shapes.medium)
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {

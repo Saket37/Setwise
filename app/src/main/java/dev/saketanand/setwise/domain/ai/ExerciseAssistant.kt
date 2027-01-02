@@ -7,6 +7,9 @@ import dev.saketanand.setwise.domain.model.ExerciseGuess
 import dev.saketanand.setwise.domain.model.ExerciseKeywords
 import dev.saketanand.setwise.domain.model.ExerciseNames
 import dev.saketanand.setwise.domain.model.ExerciseType
+import dev.saketanand.setwise.domain.model.isOneWord
+import dev.saketanand.setwise.domain.model.isSpecialForm
+import dev.saketanand.setwise.domain.model.isVariantOf
 import kotlinx.coroutines.CancellationException
 
 /** Where a suggestion came from: the on-device model, or the keyword rules. */
@@ -23,16 +26,36 @@ data class ExerciseSuggestion(val guess: ExerciseGuess, val source: SuggestionSo
  */
 class ExerciseAssistant(private val model: OnDeviceModel) {
 
-    /** [findMatch]'s clear cases alone: no model, no guess. */
-    fun clearMatch(typed: String, library: List<Exercise>): Exercise? {
-        library.firstOrNull { ExerciseNames.sameName(it.name, typed) }?.let { return it }
-        ExerciseNames.usualVariant(typed, library)?.let { return it }
-        ExerciseNames.onlyOneBesidesEquipment(typed, library)?.let { return it }
-        ExerciseNames.candidates(typed, library, 1).firstOrNull()
-            ?.takeIf { (exercise, score) -> score >= ExerciseNames.CLOSE_MATCH && ExerciseNames.coversCore(typed, exercise.name) }
-            ?.let { return it.first }
-        return ExerciseNames.onlyOneCovering(typed, library)
+    /**
+     * [typed] among what they've done ([done]: today's workout, then earlier ones, say), then in the
+     * whole [library]. Theirs come first when a name could mean several ("squat" is the one they do),
+     * but not when it's an exercise's own name: "bench press" isn't the incline one, even if that's
+     * the only bench press they've done. Nor is "leg press machine" the single-leg one, as there's a
+     * plain Leg Press.
+     */
+    suspend fun findMatch(typed: String, done: List<List<Exercise>>, library: List<Exercise>): Exercise? {
+        val variants = library.filter { it.isVariantOf(typed) }
+        val isOwnName = !isOneWord(typed) && variants.isNotEmpty()
+        val hasPlain = variants.any { " (" !in it.name }
+        return (done + listOf(library)).firstNotNullOfOrNull { named(typed, it) }
+            ?: done.firstNotNullOfOrNull { theirs ->
+                variantOf(typed, theirs)
+                    ?: theirs.firstOrNull { it.isVariantOf(typed) && !(hasPlain && it.isSpecialForm) }
+                    ?: closeTo(typed, theirs).takeUnless { isOwnName }
+            }
+            ?: findMatch(typed, library)
     }
+
+    private fun named(typed: String, library: List<Exercise>) = library.firstOrNull { ExerciseNames.sameName(it.name, typed) }
+
+    /** The same exercise, with or without what it's done with. */
+    private fun variantOf(typed: String, library: List<Exercise>) =
+        ExerciseNames.usualVariant(typed, library) ?: ExerciseNames.onlyOneBesidesEquipment(typed, library)
+
+    private fun closeTo(typed: String, library: List<Exercise>): Exercise? =
+        ExerciseNames.candidates(typed, library, 1).firstOrNull()
+            ?.takeIf { (exercise, score) -> score >= ExerciseNames.CLOSE_MATCH && ExerciseNames.coversAll(typed, exercise) }?.first
+            ?: ExerciseNames.onlyOneCovering(typed, library)
 
     /**
      * The library exercise that is the same as [typed], or null. Clear cases are code's: the
@@ -42,7 +65,7 @@ class ExerciseAssistant(private val model: OnDeviceModel) {
      * model, a library name containing what's typed counts ("bench" → Bench Press), as before.
      */
     suspend fun findMatch(typed: String, library: List<Exercise>): Exercise? {
-        clearMatch(typed, library)?.let { return it }
+        (named(typed, library) ?: variantOf(typed, library) ?: closeTo(typed, library))?.let { return it }
         val candidates = ExerciseNames.candidates(typed, library, MAX_CANDIDATES)
         val contained = library.firstOrNull { it.name.contains(typed.trim(), ignoreCase = true) }
         if (candidates.isEmpty() || model.availability() != ModelAvailability.Ready) return contained

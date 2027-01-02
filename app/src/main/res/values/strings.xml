@@ -152,10 +152,19 @@
         <item quantity="one">%d set isn\'t ticked off and won\'t be saved.</item>
         <item quantity="other">%d sets aren\'t ticked off and won\'t be saved.</item>
     </plurals>
+    <!-- Saving edits to a finished workout, with sets that aren't ticked off -->
+    <string name="save_changes_title">Save changes?</string>
+    <plurals name="save_incomplete_message">
+        <item quantity="one">%d set isn\'t ticked off and will be removed.</item>
+        <item quantity="other">%d sets aren\'t ticked off and will be removed.</item>
+    </plurals>
     <!-- Finish with nothing logged -->
     <string name="nothing_logged_title">Nothing logged yet</string>
     <string name="nothing_logged_message">Tick off at least one set to finish, or discard this workout.</string>
     <string name="discard">Discard</string>
+    <!-- Saving edits to a finished workout with no sets left -->
+    <string name="nothing_left_title">No sets left</string>
+    <string name="nothing_left_message">Tick off at least one set to save, or delete %1$s. Deleting can\'t be undone.</string>
     <!-- "Discard workout" button. %1$s = workout name -->
     <string name="discard_workout_confirm_title">Discard %1$s?</string>
     <string name="discard_workout_confirm_message">Everything logged in this workout will be deleted. This can\'t be undone.</string>
@@ -210,6 +219,8 @@
     <string name="stat_duration">Duration</string>
     <string name="stat_volume">Volume</string>
     <string name="stat_sets">Sets</string>
+    <!-- Instead of the sets, when only cardio was done -->
+    <string name="stat_cardio">Time on cardio</string>
     <string name="stat_calories">Calories</string>
     <string name="unit_kg">kg</string>
     <string name="unit_kcal">kcal</string>
@@ -241,6 +252,7 @@
     <!-- The summary's Calories tile while the estimate is worked out -->
     <string name="calories_estimating">Estimating…</string>
     <string name="calories_by_formula">Estimated by formula</string>
+    <string name="calories_by_heart_rate">From your heart rate</string>
     <string name="edit_sets">Edit sets</string>
     <string name="editing_sets">Editing sets · finished workout</string>
     <string name="workout_times_invalid">The end has to be after the start.</string>
@@ -376,6 +388,43 @@
     <string name="ai_download_no_space">Not enough storage for Gemini Nano. Free some space and tap to try again.</string>
     <string name="ai_download_needs_update">Gemini Nano needs newer system software. Update Android AICore and your phone, then tap to try again.</string>
     <string name="ai_download_failed">The download didn\'t finish. Tap to try again.</string>
+    <!-- Settings: Health Connect -->
+    <string name="settings_connected_apps">Connected apps</string>
+    <string name="health_connect" translatable="false">Health Connect</string>
+    <string name="health_connect_detail">Shares data with Fitbit, Pixel Watch, Samsung Health and other health apps</string>
+    <string name="health_connect_install_detail">Install or update Health Connect to share your workouts, and to use your heart rate and weight from other apps.</string>
+    <string name="health_connect_unsupported_detail">It needs Android 9 or later, and doesn\'t work in a work profile.</string>
+    <string name="health_connect_on">On</string>
+    <string name="health_connect_off">Off</string>
+    <string name="health_connect_install">Install</string>
+    <string name="health_connect_unsupported">Not on this phone</string>
+    <string name="health_connect_cant_open">Couldn\'t open Health Connect</string>
+    <string name="health_save_workouts">Save workouts</string>
+    <string name="health_save_workouts_detail">Sessions, exercises and calories, from today on</string>
+    <string name="health_heart_rate">Heart rate for calories</string>
+    <string name="health_heart_rate_detail">More accurate when you wear a watch</string>
+    <string name="health_heart_rate_needs_profile">Add your age, sex and body weight above, so this can work</string>
+    <string name="health_body_weight">Body weight</string>
+    <string name="health_body_weight_detail">Keeps your profile up to date</string>
+    <string name="health_blocked">No longer allowed in Health Connect. Turn it on to allow it again.</string>
+    <string name="health_not_allowed_title">Not allowed yet</string>
+    <string name="health_not_allowed_save_workouts">To save your workouts, allow Setwise to write both exercise and total calories burned in Health Connect.</string>
+    <string name="health_not_allowed_heart_rate">To work out calories from your heart rate, allow Setwise to read it in Health Connect.</string>
+    <string name="health_not_allowed_body_weight">To keep your body weight up to date, allow Setwise to read your weight in Health Connect.</string>
+    <string name="health_open">Open Health Connect</string>
+    <!-- Opened from Health Connect: what Setwise does with health data -->
+    <string name="health_privacy_title">Your health data</string>
+    <string name="health_privacy_intro">Setwise uses Health Connect only for what you turn on in Settings.</string>
+    <string name="health_privacy_writes_title">What it saves</string>
+    <string name="health_privacy_writes">Your finished workouts: their times, exercises, sets and estimated calories. If you edit or delete a workout in Setwise, it changes in Health Connect too.</string>
+    <string name="health_privacy_heart_rate_title">Your heart rate</string>
+    <string name="health_privacy_heart_rate">Read for the time of a workout, to work out its calories. Setwise keeps the calories, not the heart rate.</string>
+    <string name="health_privacy_weight_title">Your body weight</string>
+    <string name="health_privacy_weight">The newest one is read, and becomes the body weight in your profile. It\'s used to estimate calories.</string>
+    <string name="health_privacy_stays_title">Where it goes</string>
+    <string name="health_privacy_stays">Setwise has no servers. What it reads stays on this phone, and in the backups you or Android make of it. It\'s never sold or used for ads.</string>
+    <string name="health_privacy_stop_title">Changing your mind</string>
+    <string name="health_privacy_stop">Turn a switch off in Setwise\'s Settings, or remove its access in Health Connect. There you can also delete everything Setwise saved.</string>
     <!-- Progression (workout hint, exercise detail) -->
     <string name="progression_target_weight">%1$s kg × %2$d</string>
     <string name="progression_target_reps">%1$d reps</string>
@@ -405,7 +454,9 @@
     </plurals>
     <string name="plateau_note_weight">Your best has held at about %1$d kg (estimated 1RM) for %2$d weeks, over %3$d sessions. A lighter week, or 8 to 10 reps a set for a month, often gets it moving again.</string>
     <string name="plateau_note_reps">Your most reps have held at about %1$d for %2$d weeks, over %3$d sessions. A lighter week, or a harder variation for a few weeks, often gets it moving again.</string>
+    <string name="plateau_note_reps_added">Your most reps with +%4$s kg have held at about %1$d for %2$d weeks, over %3$d sessions. A lighter week, or a harder variation for a few weeks, often gets it moving again.</string>
     <string name="plateau_note_seconds">Your longest hold has stayed at about %1$d s for %2$d weeks, over %3$d sessions. A lighter week, or a harder variation for a few weeks, often gets it moving again.</string>
+    <string name="plateau_note_seconds_added">Your longest hold with +%4$s kg has stayed at about %1$d s for %2$d weeks, over %3$d sessions. A lighter week, or a harder variation for a few weeks, often gets it moving again.</string>
     <string name="plateau_writing">Writing a note on-device…</string>
     <string name="plateau_source_model">Written on-device · detected from your logs</string>
     <string name="plateau_source_rules">Detected from your logs</string>
@@ -414,6 +465,47 @@
     <!-- Import from Strong -->
     <string name="share_target_label">Import to Setwise</string>
     <string name="settings_data">Data</string>
+    <string name="backup_export">Export backup</string>
+    <string name="backup_export_detail">Workouts, templates, exercises, body checks and settings, in one file you keep</string>
+    <string name="backup_saving">Saving…</string>
+    <string name="backup_restore">Restore backup</string>
+    <string name="backup_restore_detail">Replaces everything in the app with a backup file</string>
+    <string name="backup_reading">Reading…</string>
+    <string name="backup_restoring">Restoring your backup…</string>
+    <string name="backup_restore_title">Replace everything?</string>
+    <!-- 1: "2 Jan 2027, 18:30"; 2: "42 workouts, 3 templates" -->
+    <string name="backup_restore_message">Backup from %1$s: %2$s.\n\nIt replaces everything in the app now: workouts, templates, body checks and settings. This can\'t be undone.</string>
+    <string name="backup_replace">Replace</string>
+    <string name="backup_saved_title">Backup saved</string>
+    <string name="backup_saved_message">It has %1$s and your settings.</string>
+    <string name="backup_saved_without_running">The workout you\'re doing now isn\'t in it: finish it and export again to include it.</string>
+    <string name="backup_restored_title">Backup restored</string>
+    <string name="backup_restored_message">The app now has %1$s and your settings from the backup.</string>
+    <string name="backup_not_saved_title">Backup not saved</string>
+    <string name="backup_not_restored_title">Nothing was restored</string>
+    <string name="backup_problem_cant_write">The file couldn\'t be written. If one was created, it isn\'t a complete backup: delete it, and try again or choose another place.</string>
+    <string name="backup_problem_cant_read">The file couldn\'t be read. Check that it\'s still there, and try again.</string>
+    <string name="backup_problem_not_a_backup">That file isn\'t a Setwise backup. To add workouts from another app, use Import workouts.</string>
+    <string name="backup_problem_newer_app">That backup was made by a newer version of Setwise. Update the app, then restore it.</string>
+    <string name="backup_problem_damaged">That backup is incomplete or was changed, so it can\'t be restored. What\'s in the app is unchanged.</string>
+    <string name="backup_problem_workout_running">A workout is in progress. Finish or discard it first.</string>
+    <string name="backup_problem_restore_failed">Something went wrong while restoring. What\'s in the app is unchanged.</string>
+    <plurals name="backup_workouts">
+        <item quantity="one">%1$d workout</item>
+        <item quantity="other">%1$d workouts</item>
+    </plurals>
+    <plurals name="backup_templates">
+        <item quantity="one">%1$d template</item>
+        <item quantity="other">%1$d templates</item>
+    </plurals>
+    <plurals name="backup_custom_exercises">
+        <item quantity="one">%1$d exercise of your own</item>
+        <item quantity="other">%1$d exercises of your own</item>
+    </plurals>
+    <plurals name="backup_body_checks">
+        <item quantity="one">%1$d body check</item>
+        <item quantity="other">%1$d body checks</item>
+    </plurals>
     <string name="import_title">Import workouts</string>
     <string name="import_settings_detail">From Strong, Hevy, FitNotes and others: a CSV file, screenshots, or shared text</string>
     <string name="import_how">Choose a CSV export (Strong, Hevy, FitNotes…) or screenshots of your workouts, or paste text. From Strong you can also Share a workout to Setwise. You check everything before it\'s imported.</string>
@@ -568,6 +660,8 @@
     <string name="weekly_best_set">%1$s best set</string>
     <string name="weekly_part_volume">%1$s volume vs last week</string>
     <string name="weekly_plateau">%1$s estimated 1RM</string>
+    <string name="weekly_plateau_reps">%1$s most reps</string>
+    <string name="weekly_plateau_seconds">%1$s longest hold</string>
     <plurals name="weekly_flat_weeks">
         <item quantity="one">flat %d wk</item>
         <item quantity="other">flat %d wks</item>
@@ -585,7 +679,9 @@
     <string name="weekly_template_week_no_prs">%1$s last week.</string>
     <string name="weekly_template_best">Your best set was %1$s %2$s.</string>
     <string name="weekly_template_volume">Volume was %1$s%% on the week before.</string>
+    <string name="weekly_template_volume_same">Volume was the same as the week before.</string>
     <string name="weekly_template_plateau">%1$s is still flat, so try its lighter, higher-rep plan this week.</string>
+    <string name="weekly_template_plateau_bodyweight">%1$s is still flat. A harder variation for a few weeks often gets it moving again.</string>
     <string name="weekly_part_legs">Leg</string>
     <string name="weekly_part_chest">Chest</string>
     <string name="weekly_part_back">Back</string>
