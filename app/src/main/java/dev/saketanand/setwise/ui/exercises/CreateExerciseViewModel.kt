@@ -125,7 +125,7 @@ class CreateExerciseViewModel(
             kind = form.kind,
             muscleGroup = form.muscleGroup,
             equipment = form.equipment ?: form.kind.defaultEquipment,
-            restSec = form.restSec ?: form.kind.defaultRestSec,
+            restSec = form.restSec?.takeUnless { form.kind == ExerciseKindOption.Cardio } ?: form.kind.defaultRestSec, // cardio has none
             muscleGroups = muscleGroups.filterNot { it == CARDIO },
             match = match,
             isNameTaken = match != null && match.name.equals(form.name.trim(), ignoreCase = true),
@@ -224,7 +224,7 @@ class CreateExerciseViewModel(
             ?: ExerciseKindOption.WeightReps
         update { form ->
             var next = form
-            if (Field.Kind.name !in form.picked && kind != form.kind) next = next.copy(kind = kind, restSec = null)
+            if (Field.Kind.name !in form.picked) next = next.copy(kind = kind) // a rest time in the form was set by hand
             if (Field.Muscle.name !in form.picked) next = next.copy(muscleGroup = guess?.muscleGroup?.takeUnless { it == CARDIO })
             if (Field.Equipment.name !in form.picked) next = next.copy(equipment = guess?.equipment)
             next
