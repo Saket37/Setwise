@@ -23,6 +23,7 @@ class FakeHealthStore(
 
     /** A workout it refuses. */
     var refusedId: Long? = null
+    var refusesDeletions = false
     var saves = 0
 
     override fun availability() = availability
@@ -38,6 +39,7 @@ class FakeHealthStore(
 
     override suspend fun delete(recordId: String) {
         check(HealthFeature.SaveWorkouts)
+        check(!refusesDeletions) { "refused" }
         workouts.remove(recordId)
     }
 

@@ -154,6 +154,22 @@ class HealthSyncTest {
     }
 
     @Test
+    fun `after restoring, a deletion that fails at first doesn't take the restored workout with it later`() = test {
+        start()
+        workouts.put(session(1, "Push"))
+        workouts.put(session(1, "Push", startedAt = noon.minusSeconds(600))) // corrected: still the same record
+
+        store.refusesDeletions = true
+        sync.whileHistoryIsReplaced { workouts.sessions.value = listOf(session(1, "Push")) } // from before that
+        sync.refresh()
+        store.refusesDeletions = false
+        repeat(2) { sync.refresh() }
+
+        assertEquals(noon, store.workouts.values.single().session.startedAt)
+        assertEquals(setOf(1L), preferences.saved.keys)
+    }
+
+    @Test
     fun `a restore while Health Connect can't be reached is caught up with later`() = test {
         start()
         workouts.put(session(1, "Logged before restoring"))
