@@ -55,7 +55,7 @@ object ExerciseNames {
             val words = words(exercise.name)
             val nameGear = words.filter { it in EQUIPMENT_WORDS }.toSet()
             // Its equipment is (part of) what's typed: "(Bar)" for "Cable - Straight Bar".
-            words.filter { it !in EQUIPMENT_WORDS }.sorted() == core && (gear.isEmpty() || gear.containsAll(nameGear))
+            words.filter { it !in EQUIPMENT_WORDS }.sorted() == core && (gear.isEmpty() || gear.containsAll(nameGear)) && exercise.isDoneWith(gear)
         }
         if (same.size <= 1) return same.singleOrNull()
         return same.singleOrNull { exercise -> words(exercise.name).filter { it in EQUIPMENT_WORDS }.toSet() == gear }
@@ -75,8 +75,7 @@ object ExerciseNames {
         // Then without equipment ("Lat Pulldown (Cable)").
         val usual = USUAL_VARIANTS[core] ?: return null
         val exercise = library.firstOrNull { it.name == usual } ?: return null
-        val usualGear = words(exercise.name).filter { it in EQUIPMENT_WORDS }.toSet()
-        return exercise.takeIf { gear.isEmpty() || usualGear.isEmpty() || usualGear.any { word -> word in gear } }
+        return exercise.takeIf { it.isDoneWith(gear) }
     }
 
     /**
@@ -86,7 +85,7 @@ object ExerciseNames {
     fun coversAll(typed: String, exercise: Exercise): Boolean {
         val nameWords = words(exercise.name).toSet()
         val (gear, core) = words(typed).partition { it in EQUIPMENT_WORDS }
-        return nameWords.containsAll(core) && (gear.isEmpty() || gear.any { it in nameWords + words(exercise.equipment) })
+        return nameWords.containsAll(core) && exercise.isDoneWith(gear)
     }
 
     /**
@@ -113,6 +112,7 @@ object ExerciseNames {
             addAll(SYNONYMS.keys)
             addAll(SYNONYMS.values)
             USUAL_VARIANTS.keys.forEach { addAll(it) }
+            addAll(EQUIPMENT_WORDS) // no library name has "band", which isn't "and"
         }
         return rawWords(typed).joinToString(" ") { word ->
             if (word in vocabulary || word.length < 3 || word.any { it.isDigit() }) return@joinToString word
@@ -229,8 +229,12 @@ object ExerciseNames {
     private val FILLER = setOf("the", "a", "with", "on", "and", "bicep", "biceps")
 
     private val EQUIPMENT_WORDS = setOf(
-        "barbell", "dumbbell", "machine", "cable", "kettlebell", "smith", "ez", "bar", "bodyweight",
+        "barbell", "dumbbell", "machine", "cable", "kettlebell", "smith", "ez", "bar", "bodyweight", "band",
         // Attachments and the like (Strong: "Triceps Pushdown (Cable - Straight Bar)").
         "straight", "rope", "handle", "attachment", "plate", "loaded",
     )
 }
+
+/** One of the typed equipment words is in its name or is its equipment: "(Machine)" isn't the bodyweight Crunch. */
+private fun Exercise.isDoneWith(gear: Collection<String>): Boolean =
+    gear.isEmpty() || (ExerciseNames.words(name) + ExerciseNames.words(equipment)).any { it in gear }

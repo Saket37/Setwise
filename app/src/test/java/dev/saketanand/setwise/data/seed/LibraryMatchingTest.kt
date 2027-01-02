@@ -102,6 +102,20 @@ class LibraryMatchingTest {
             "Standing Calf Raise (Bodyweight)" to null,
             "Bench Press (Cable)" to null,
             "Iso-Lateral Row (Machine)" to null,
+            // The library's name doesn't say what it's done with: its equipment does.
+            "Pendlay Row (Barbell)" to "Pendlay Row",
+            "Inverted Row (Bodyweight)" to "Inverted Row",
+            "Crunch (Machine)" to null,
+            "Back Extension (Machine)" to null,
+            "Thruster (Kettlebell)" to null,
+            "Lat Pulldown (Band)" to null, // on a cable
+            // No library exercise is done with a band.
+            "Bent Over Row (Band)" to null,
+            "Chest Press (Band)" to null,
+            "Lateral Raise (Band)" to null,
+            "Pull Up (Band)" to null,
+            "Banded Squat" to null,
+            "Squat with bands" to null,
         )
         val found = expected.keys.associateWith { name -> assistant.findMatch(ExerciseNames.soundAlikeFixed(name, library), library)?.name }
         assertEquals(expected, found)

@@ -68,7 +68,7 @@ class ExerciseNamesTest {
         assertTrue(ExerciseNames.sameName("pull ups", "Pull-up"))
         // As Strong names them: the equipment in brackets.
         val curls = listOf("Barbell Curl", "Dumbbell Curl", "Hammer Curl", "Preacher Curl", "Cable Curl", "Bicep Curl (Machine)", "Skull Crusher")
-            .mapIndexed { i, name -> library.first().copy(id = 200L + i, name = name) }
+            .mapIndexed { i, name -> library.first().copy(id = 200L + i, name = name, equipment = if (name == "Hammer Curl") "Dumbbell" else "Barbell") }
         assertEquals("Preacher Curl", ExerciseNames.onlyOneBesidesEquipment("Preacher Curl (Barbell)", curls)?.name)
         assertEquals("Hammer Curl", ExerciseNames.onlyOneBesidesEquipment("Hammer Curl (Dumbbell)", curls)?.name)
         assertEquals("Barbell Curl", ExerciseNames.onlyOneBesidesEquipment("Bicep Curl (Barbell)", curls)?.name)
