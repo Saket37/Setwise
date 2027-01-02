@@ -185,6 +185,23 @@ class WorkoutRepositoryTest {
     }
 
     @Test
+    fun finishMarksMoreAddedWeightAsTheRecord() = runTest {
+        val dips = db.exerciseDao().insert(exercise("Dips").copy(type = ExerciseType.BODYWEIGHT))
+        finishedWorkout(startedAt = 1_000, dips to listOf(0.0 to 12, 20.0 to 5))
+        val current = repository.startWorkout(templateId = null, startedAt = Instant.ofEpochMilli(2_000))
+        repository.addExercises(current, listOf(dips))
+        val sets = repository.observeSession(current).first()!!.exercises.single().sets
+        repository.setCompleted(sets[0].id, Instant.ofEpochMilli(2_100), null, 12, null)
+        repository.setCompleted(sets[1].id, Instant.ofEpochMilli(2_200), 22.5, 5, null)
+
+        repository.finishWorkout(current, Instant.ofEpochMilli(3_000))
+
+        val item = repository.observeSession(current).first()!!.exercises.single()
+        assertEquals(listOf(false, true), item.sets.map { it.isPr })
+        assertEquals(PreviousSet(20.0, 5), item.personalRecord?.previousBest)
+    }
+
+    @Test
     fun recordsOnlyCountWorkoutsThatStartedEarlier() = runTest {
         finishedWorkout(startedAt = 1_000, bench to listOf(60.0 to 8))
         finishedWorkout(startedAt = 9_000, bench to listOf(100.0 to 5)) // later: doesn't count
