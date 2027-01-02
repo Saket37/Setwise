@@ -98,6 +98,7 @@ class LibraryMatchingTest {
             "one arm row" to "Single-arm Row (Dumbbell)",
             "pulldown" to "Lat Pulldown (Wide Grip)",
             "rope pulldown" to "Straight-arm Pulldown (Rope)",
+            "cable rope pulldown" to "Straight-arm Pulldown (Rope)",
             "bench press" to "Bench Press (Barbell)",
             "hyperextension" to "Back Extension",
             "hyperextensions" to "Back Extension",
@@ -127,6 +128,21 @@ class LibraryMatchingTest {
             "Row (Band)" to null,
         )
         assertEquals(expected, expected.mapValues { (typed, _) -> assistant.findMatch(ExerciseNames.soundAlikeFixed(typed, library), library)?.name })
+    }
+
+    @Test
+    fun `a Smith machine or a rope counts for more than what else is said, whatever was done before`() = runTest {
+        val expected = mapOf(
+            "smith machine barbell squat" to "Squat (Smith Machine)",
+            "barbell bench press on smith machine" to "Bench Press (Smith Machine)",
+            "smith machine barbell shrug" to "Shrug (Smith Machine)",
+            "cable rope pushdown" to "Triceps Pushdown (Cable - Rope)",
+            "rope cable pushdown" to "Triceps Pushdown (Cable - Rope)",
+        )
+        val usual = setOf("Back Squat (Barbell)", "Bench Press (Barbell)", "Shrug (Barbell)", "Triceps Pushdown (Cable - Straight Bar)")
+        for (done in listOf(emptyList(), library.filter { it.name in usual })) {
+            assertEquals(expected, expected.mapValues { (typed, _) -> assistant.findMatch(typed, listOf(done), library)?.name })
+        }
     }
 
     @Test

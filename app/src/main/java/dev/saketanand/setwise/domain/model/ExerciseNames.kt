@@ -260,6 +260,7 @@ private val SHORT_NAMES = listOf(
     "One-arm Row" to "Single-arm Row (Dumbbell)",
     "Pulldown" to "Lat Pulldown (Wide Grip)",
     "Rope Pulldown" to "Straight-arm Pulldown (Rope)",
+    "Cable Rope Pulldown" to "Straight-arm Pulldown (Rope)",
     "Hyperextension" to "Back Extension",
     "Hyperextensions" to "Back Extension",
     "Dip" to "Chest Dip",
@@ -309,7 +310,8 @@ fun isOneWord(typed: String): Boolean = withoutEquipment(typed).size <= 1
 
 /**
  * What's typed it's done with is in its name or is its equipment: "(Machine)" isn't the bodyweight
- * Crunch, "(Cable - Bar)" isn't the barbell one, and "smith machine" isn't any machine. The name
+ * Crunch, "(Cable - Bar)" isn't the barbell one, and "smith machine" isn't any machine, or a barbell
+ * without one. A "cable rope pushdown" isn't the one with a bar. The name
  * goes before the equipment: Preacher Curl (Barbell)'s is an EZ bar, but that one has its own name.
  * An attachment alone fits anything whose name doesn't say what it's done with, and a "bar" may be
  * a barbell.
@@ -321,6 +323,8 @@ private fun Exercise.isDoneWith(gear: Collection<String>): Boolean {
     val (attachments, named) = gear.partition { it in ATTACHMENT_WORDS }
     val kinds = named.filter { it != "machine" }.ifEmpty { named }
     return when {
+        "smith" in kinds && "smith" !in own -> false
+        "rope" in attachments && "rope" !in own && nameWords.any { it in ATTACHMENT_WORDS } -> false
         kinds.isNotEmpty() -> kinds.any { it in own }
         attachments.isEmpty() || nameWords.none { it in EQUIPMENT_WORDS } -> true
         else -> attachments.any { it in own || (it == "bar" && "barbell" in own) }
