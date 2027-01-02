@@ -462,14 +462,19 @@ private fun SwipeToDeleteSet(onDelete: () -> Unit, content: @Composable () -> Un
 fun ActiveWorkoutDialogs(
     dialog: ActiveWorkoutDialog,
     workoutName: String,
+    isEditingFinished: Boolean,
     onAction: (ActiveWorkoutAction) -> Unit,
 ) {
     val dismiss = { onAction(ActiveWorkoutAction.OnDismissDialog) }
     when (dialog) {
         is ActiveWorkoutDialog.FinishWithIncompleteSets -> SetwiseConfirmDialog(
-            title = stringResource(R.string.finish_workout_title),
-            message = pluralStringResource(R.plurals.finish_incomplete_message, dialog.incompleteSets, dialog.incompleteSets),
-            confirmText = stringResource(R.string.finish),
+            title = stringResource(if (isEditingFinished) R.string.save_changes_title else R.string.finish_workout_title),
+            message = pluralStringResource(
+                if (isEditingFinished) R.plurals.save_incomplete_message else R.plurals.finish_incomplete_message,
+                dialog.incompleteSets,
+                dialog.incompleteSets,
+            ),
+            confirmText = stringResource(if (isEditingFinished) R.string.save else R.string.finish),
             onConfirm = { onAction(ActiveWorkoutAction.OnConfirmFinish) },
             onDismiss = dismiss,
         )

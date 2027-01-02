@@ -152,6 +152,12 @@
         <item quantity="one">%d set isn\'t ticked off and won\'t be saved.</item>
         <item quantity="other">%d sets aren\'t ticked off and won\'t be saved.</item>
     </plurals>
+    <!-- Saving edits to a finished workout, with sets that aren't ticked off -->
+    <string name="save_changes_title">Save changes?</string>
+    <plurals name="save_incomplete_message">
+        <item quantity="one">%d set isn\'t ticked off and will be removed.</item>
+        <item quantity="other">%d sets aren\'t ticked off and will be removed.</item>
+    </plurals>
     <!-- Finish with nothing logged -->
     <string name="nothing_logged_title">Nothing logged yet</string>
     <string name="nothing_logged_message">Tick off at least one set to finish, or discard this workout.</string>

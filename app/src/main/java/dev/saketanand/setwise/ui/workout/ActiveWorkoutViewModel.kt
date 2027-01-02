@@ -97,7 +97,10 @@ class ActiveWorkoutViewModel(
     /** Latest data from the database, for actions that need the stored values. */
     private var session: WorkoutSession? = null
     private var isClosing = false
-    private var exerciseIdsAtStart: List<Long>? = null
+    private var editedExerciseIds: List<Long> = savedStateHandle.get<LongArray>(KEY_EDITED_EXERCISES)?.toList().orEmpty()
+
+    /** Editing: what the workout's records and calories were last worked out from. */
+    private var checkedSets: List<Any>? = null
 
     private val eventChannel = Channel<ActiveWorkoutEvent>(Channel.BUFFERED)
     val events: Flow<ActiveWorkoutEvent> = eventChannel.receiveAsFlow()
@@ -109,8 +112,7 @@ class ActiveWorkoutViewModel(
             this.session = session
             // Deleted (discarded), or finished while it was running here: nothing to edit.
             if (session == null || (session.endedAt != null && !isEditingFinished)) close()
-            // What it had when editing began: records of later workouts may depend on those.
-            if (session != null && exerciseIdsAtStart == null) exerciseIdsAtStart = session.exercises.map { it.exercise.id }
+            if (session != null && isEditingFinished) rememberExercises(session)
         },
         expandedChoice,
         overlays,
@@ -178,6 +180,7 @@ class ActiveWorkoutViewModel(
         when (action) {
             ActiveWorkoutAction.OnFinishClick -> requestFinish()
             ActiveWorkoutAction.OnConfirmFinish -> finish()
+            ActiveWorkoutAction.OnLeftScreen -> recheckEdits()
 
             ActiveWorkoutAction.OnStartTimeClick -> overlays.update { it.copy(isStartTimePickerVisible = true) }
             ActiveWorkoutAction.OnStartTimePickerDismiss -> overlays.update { it.copy(isStartTimePickerVisible = false) }
@@ -370,7 +373,7 @@ class ActiveWorkoutViewModel(
         overlays.update { it.copy(dialog = null, isFinishing = true) }
         isClosing = true
         write {
-            val exerciseIds = exerciseIdsAtStart.orEmpty()
+            val exerciseIds = editedExerciseIds
             val saved = runCatching { workoutRepository.finishEditing(workoutId, exerciseIds) }
                 .onFailure { e -> Log.e(TAG, "Saving the edits of workout $workoutId failed", e) }
                 .getOrDefault(false)
@@ -382,6 +385,35 @@ class ActiveWorkoutViewModel(
                 eventChannel.trySend(ActiveWorkoutEvent.SaveFailed)
             }
         }
+    }
+
+    /**
+     * Every exercise it has had while being edited: records of later workouts may depend on those
+     * it had before, and on one added and removed again with a [recheckEdits] in between. Kept if
+     * the app is closed meanwhile.
+     */
+    private fun rememberExercises(session: WorkoutSession) {
+        if (checkedSets == null) checkedSets = session.doneSets()
+        val ids = (editedExerciseIds + session.exercises.map { it.exercise.id }).distinct()
+        if (ids == editedExerciseIds) return
+        editedExerciseIds = ids
+        savedStateHandle[KEY_EDITED_EXERCISES] = ids.toLongArray()
+    }
+
+    /**
+     * The app was left in the middle of editing, and may be closed there. The edits are saved
+     * already; the records and calories that follow from them are worked out now (#217).
+     */
+    private fun recheckEdits() {
+        if (!isEditingFinished || isClosing) return
+        write {
+            val done = workoutRepository.observeSession(workoutId).first()?.doneSets() ?: return@write
+            if (done != checkedSets && workoutRepository.finishEditing(workoutId, editedExerciseIds, keepOpenSets = true)) checkedSets = done
+        }
+    }
+
+    private fun WorkoutSession.doneSets(): List<Any> = exercises.map { item ->
+        item.exercise.id to item.sets.filter { it.isCompleted }.map { it.copy(isPr = false) }
     }
 
     private fun discard() {
@@ -396,7 +428,7 @@ class ActiveWorkoutViewModel(
 
     /** Deletes the finished workout being edited; seeing it gone closes this screen, then its summary. */
     private fun deleteEdited() = write {
-        if (!workoutRepository.deleteFinishedWorkout(workoutId, exerciseIdsAtStart.orEmpty())) eventChannel.trySend(ActiveWorkoutEvent.SaveFailed)
+        if (!workoutRepository.deleteFinishedWorkout(workoutId, editedExerciseIds)) eventChannel.trySend(ActiveWorkoutEvent.SaveFailed)
     }
 
     /** Leaves the screen once, however many reasons there are (discard + the row disappearing). */
@@ -581,6 +613,7 @@ class ActiveWorkoutViewModel(
     private companion object {
         const val TAG = "ActiveWorkoutViewModel"
         const val KEY_EXPANDED = "expanded_exercise"
+        const val KEY_EDITED_EXERCISES = "edited_exercises"
         const val ALL_COLLAPSED = -1L
 
         /** Listening stops on its own after this long. */

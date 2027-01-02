@@ -331,6 +331,24 @@ class WorkoutRepositoryTest {
     }
 
     @Test
+    fun leavingAnEditRechecksRecordsAndKeepsTheOpenSets() = runTest {
+        finishWithBench(500, kg = 50.0) // something to beat
+        val early = finishWithBench(1_000, kg = 70.0)
+        val later = finishWithBench(10_000, kg = 60.0)
+        assertFalse(isRecord(later))
+        repository.setCalories(early, CalorieEstimate(300, Intensity.Moderate), "formula")
+        val set = repository.observeSession(early).first()!!.exercises.single().sets.single()
+
+        repository.setCompleted(set.id, completedAt = null, weightKg = 70.0, reps = 5, durationSec = null)
+        assertTrue(repository.finishEditing(early, listOf(bench), keepOpenSets = true))
+
+        val left = repository.observeSession(early).first()!!
+        assertEquals(listOf(70.0 to false), left.exercises.single().sets.map { it.weightKg to it.isCompleted })
+        assertNull(left.calories)
+        assertTrue(isRecord(later)) // the 70 kg isn't logged any more
+    }
+
+    @Test
     fun editingAFinishedWorkoutsSetsTidiesItAndRechecksLaterRecords() = runTest {
         val early = finishWithBench(1_000, kg = 50.0)
         val later = finishWithBench(10_000, kg = 60.0)
