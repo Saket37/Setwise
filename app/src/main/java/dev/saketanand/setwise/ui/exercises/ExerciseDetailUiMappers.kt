@@ -46,6 +46,7 @@ private fun Plateau.toUi(metric: ProgressMetric, zone: ZoneId) = PlateauUi(
     since = since.atZone(zone).toLocalDate(),
     best = best.roundToInt(),
     metric = metric,
+    addedKg = addedKg,
 )
 
 private fun progress(kind: SetKind, sessions: List<ExerciseSessionUi>, today: LocalDate): ProgressUi {

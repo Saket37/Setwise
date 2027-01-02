@@ -56,6 +56,8 @@ data class Plateau(
     val sessions: Int,
     val best: Double,
     val measure: Measure,
+    /** Reps or seconds: what was added to bodyweight in all of these sessions; null if nothing, or it changed. */
+    val addedKg: Double? = null,
 )
 
 /**
@@ -96,24 +98,27 @@ object Progression {
      * A stall in the last [WINDOW_DAYS] days: no new best (by more than [FLAT_TOLERANCE]) for
      * [MIN_WEEKS]+ weeks over [MIN_SESSIONS]+ sessions, and it's still being trained. Slow but
      * steady gains keep setting new bests, so they aren't one. Not when the last two sessions
-     * say it's ready for more (that's progress about to happen).
+     * say it's ready for more (that's progress about to happen). Bodyweight exercises are
+     * measured in reps or seconds, but more weight added is progress too.
      */
     fun plateau(exercise: Exercise, history: List<ExerciseSession>, now: Instant): Plateau? {
         val measure = measureOf(exercise) ?: return null
         if (readyForMore(history.mapNotNull { working(it, measure) })) return null
         val values = history
             .filter { Duration.between(it.startedAt, now).toDays() <= WINDOW_DAYS }
-            .mapNotNull { session -> best(session, measure)?.let { session.startedAt to it } }
+            .sinceHeaviest(measure)
+            .mapNotNull { session -> best(session, measure)?.let { session to it } }
         if (values.size < MIN_SESSIONS) return null
-        val lastAt = values.first().first
+        val lastAt = values.first().first.startedAt
         if (Duration.between(lastAt, now).toDays() > STILL_TRAINING_DAYS) return null
         val peak = values.maxOf { it.second }
         // Flat since the first session about as good as the best.
-        val since = values.filter { it.second >= peak * (1 - FLAT_TOLERANCE) }.minOf { it.first }
+        val since = values.filter { it.second >= peak * (1 - FLAT_TOLERANCE) }.minOf { it.first.startedAt }
         val weeks = Duration.between(since, lastAt).toDays() / 7
-        val sessions = values.count { it.first >= since }
-        if (weeks < MIN_WEEKS || sessions < MIN_SESSIONS) return null
-        return Plateau(since, weeks.toInt(), sessions, peak, measure)
+        val flat = values.map { it.first }.filter { it.startedAt >= since }
+        if (weeks < MIN_WEEKS || flat.size < MIN_SESSIONS) return null
+        val addedKg = if (measure == Measure.Weight) null else flat.map { working(it, measure)?.weightKg }.distinct().singleOrNull()
+        return Plateau(since, weeks.toInt(), flat.size, peak, measure, addedKg)
     }
 
     /**
@@ -176,14 +181,26 @@ object Progression {
         return Working(top.takeIf { it > 0 }, target, amounts.size, amounts.all { it >= target })
     }
 
-    private fun amount(set: LoggedSet, measure: Measure): Int? =
-        if (measure == Measure.Seconds) set.durationSec else set.reps
+    /**
+     * Reps or seconds: from the first session with the most added weight on, as they're fewer with
+     * more of it. An estimated 1RM already counts the weight.
+     */
+    private fun List<ExerciseSession>.sinceHeaviest(measure: Measure): List<ExerciseSession> {
+        if (measure == Measure.Weight) return this
+        fun added(session: ExerciseSession) = working(session, measure)?.weightKg ?: 0.0
+        val heaviest = maxOfOrNull(::added) ?: return this
+        val since = filter { added(it) >= heaviest - EPSILON }.minOf { it.startedAt }
+        return filter { it.startedAt >= since }
+    }
 
-    /** A session's best: estimated 1RM, most reps, or longest hold. */
-    private fun best(session: ExerciseSession, measure: Measure): Double? = when (measure) {
-        Measure.Weight -> session.sets.mapNotNull { PersonalRecords.estimatedOneRepMax(it.weightKg, it.reps) }.maxOrNull()
-        Measure.Reps -> session.sets.mapNotNull { it.reps }.maxOrNull()?.toDouble()
-        Measure.Seconds -> session.sets.mapNotNull { it.durationSec }.maxOrNull()?.toDouble()
+    /**
+     * A session's best: estimated 1RM, or most reps or longest hold at its working weight (a warm-up
+     * without any has more reps, a heavier single fewer, and neither says how the work goes).
+     */
+    private fun best(session: ExerciseSession, measure: Measure): Double? {
+        if (measure == Measure.Weight) return session.sets.mapNotNull { PersonalRecords.estimatedOneRepMax(it.weightKg, it.reps) }.maxOrNull()
+        val weight = (working(session, measure) ?: return null).weightKg ?: 0.0
+        return session.sets.filter { abs((it.weightKg ?: 0.0) - weight) < EPSILON }.mapNotNull { amount(it, measure) }.maxOrNull()?.toDouble()
     }
 
     private fun floorTo(value: Double, step: Double) = floor(value / step + EPSILON) * step
@@ -210,3 +227,7 @@ object Progression {
     private const val FLAT_TOLERANCE = 0.01
     private const val EPSILON = 1e-6
 }
+
+/** What a set of this exercise counts: seconds, or reps. */
+private fun amount(set: LoggedSet, measure: Measure): Int? =
+    if (measure == Measure.Seconds) set.durationSec else set.reps
