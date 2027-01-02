@@ -86,6 +86,34 @@ cd Setwise
 ./gradlew installDebug
 ```
 
+This installs **Setwise debug**, an app of its own with sample data. It sits next to the real Setwise and can't touch its workouts.
+
+### Sharing a build
+
+A phone only updates an app if the new version is signed with the same key. Set up a key once:
+
+1. Create it outside the project (it asks for a password):
+   ```bash
+   keytool -genkeypair -keystore ~/setwise-release.jks -alias setwise -keyalg RSA -keysize 4096 -validity 10000
+   ```
+2. Put a file named `keystore.properties` in the project folder. Git ignores it.
+   ```properties
+   storeFile=/Users/you/setwise-release.jks
+   storePassword=...
+   keyAlias=setwise
+   keyPassword=...
+   ```
+3. **Back up the key and its password.** If either is lost, nobody can update any more: they would have to uninstall the app, which deletes their workouts.
+
+Then, for each version:
+
+```bash
+git switch main && git pull
+./gradlew assembleRelease   # app/build/outputs/apk/release/app-release.apk
+```
+
+Send that file. Opening it on a phone installs it over the version that's there and keeps the data. The phone asks once to allow installs from that source. Settings shows the version, such as "Setwise 1.0 (812)"; the number is the count of commits, so it goes up with each build from `main`. Without `keystore.properties`, the release build is unsigned and can't be installed.
+
 ### Checks
 
 These are the checks CI runs on every pull request:
@@ -108,7 +136,7 @@ CI also builds the release (shrunk by R8), runs the instrumented tests on an API
 - **Tests.** Cover what can go wrong, not only the normal path: empty, zero and invalid input, undo, failed writes, process death, and the edges of each rule. A bug fix comes with a test that fails without it. When a value goes from a field through the ViewModel to the database, test the whole way, as `EditFinishedWorkoutFlowTest` does.
 - **Database changes.** The schema is at version 3, and installs carry real data. Every schema change bumps the version and ships a migration (an `AutoMigration` where possible) with a test in `MigrationTest`. Never edit an exported `app/schemas/.../N.json`.
 - **Exercise library.** Exercises are seeded from `app/src/main/assets/exercises.json`. When you add or rename exercises, **bump its `version`** so existing installs pick up the change. Renames are applied in place, so history is kept.
-- **Checking the AI on a device.** A debug build runs its AI checks and logs the results: `adb shell am start -S -n dev.saketanand.setwise/.MainActivity --ez ai_check true`, then read them with `adb logcat --pid=$(adb shell pidof dev.saketanand.setwise)`. Add `--es ai_check_only <part>` (for example `ask` or `speech`) to run one part.
+- **Checking the AI on a device.** A debug build runs its AI checks and logs the results: `adb shell am start -S -n dev.saketanand.setwise.debug/dev.saketanand.setwise.MainActivity --ez ai_check true`, then read them with `adb logcat --pid=$(adb shell pidof dev.saketanand.setwise.debug)`. Add `--es ai_check_only <part>` (for example `ask` or `speech`) to run one part.
 - **Kotlin version.** Keep the Kotlin version in `gradle/libs.versions.toml` in sync with Android Studio's bundled Kotlin. A mismatch causes errors that only show up in the IDE.
 - **Health Connect.** It needs a phone or emulator with Android 14 or later (or the Health Connect app on 9 to 13). Publishing on Google Play needs its health apps declaration for the four permissions in the manifest.
 - **Pinned libraries.** The Compose BOM and Navigation are held at their last releases that support compileSdk 36. Newer versions need SDK 37.

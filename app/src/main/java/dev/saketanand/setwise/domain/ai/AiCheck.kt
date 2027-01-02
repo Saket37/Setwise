@@ -47,7 +47,7 @@ import org.json.JSONArray
  * MainActivity from a debug launch extra (add `--es ai_check_only quick_log`, `plateau` or
  * `client` for one part alone, which finishes before the screen times out):
  *
- *     adb shell am start -n dev.saketanand.setwise/.MainActivity --ez ai_check true
+ *     adb shell am start -n dev.saketanand.setwise.debug/dev.saketanand.setwise.MainActivity --ez ai_check true
  */
 // One function per feature it checks, by design.
 @Suppress("TooManyFunctions")
