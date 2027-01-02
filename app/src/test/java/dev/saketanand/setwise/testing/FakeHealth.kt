@@ -69,15 +69,20 @@ class FakeHealthPreferences(initial: HealthSettings = HealthSettings()) : Health
     override val settings = MutableStateFlow(initial)
     val saved = mutableMapOf<Long, SavedWorkout>()
 
+    /** Thrown when a saved workout is noted down or forgotten. */
+    var failure: Exception? = null
+
     override suspend fun setOn(feature: HealthFeature, on: Boolean) =
         settings.update { it.copy(on = if (on) it.on + feature else it.on - feature) }
     override suspend fun setSavingSince(since: Instant) = settings.update { it.copy(savingSince = since) }
     override suspend fun setLastBodyWeightAt(at: Instant) = settings.update { it.copy(lastBodyWeightAt = at) }
     override suspend fun savedWorkouts(): Map<Long, SavedWorkout> = saved.toMap()
     override suspend fun remember(workoutId: Long, saved: SavedWorkout) {
+        failure?.let { throw it }
         this.saved[workoutId] = saved
     }
     override suspend fun forget(workoutId: Long) {
+        failure?.let { throw it }
         saved.remove(workoutId)
     }
 }

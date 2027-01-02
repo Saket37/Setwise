@@ -27,13 +27,16 @@ internal class HealthWorkoutSaver(
     suspend fun whileHistoryIsReplaced(replace: suspend () -> Unit) = history.withLock {
         val before = starts()
         replace()
-        val after = starts()
-        val saved = preferences.savedWorkouts()
-        // Kept under an id no workout has, so the next pass deletes them, however long that takes.
-        var spare = minOf(0, saved.keys.minOrNull() ?: 0)
-        saved.filterKeys { it in after && after[it] != before[it] }.forEach { (id, workout) ->
-            preferences.remember(--spare, workout)
-            preferences.forget(id)
+        // The history is restored by now, whatever happens here (the phone's storage can be full).
+        attempt("Matching the saved workouts with the restored history") {
+            val after = starts()
+            val saved = preferences.savedWorkouts()
+            // Kept under an id no workout has, so the next pass deletes them, however long that takes.
+            var spare = minOf(0, saved.keys.minOrNull() ?: 0)
+            saved.filterKeys { it in after && after[it] != before[it] }.forEach { (id, workout) ->
+                preferences.remember(--spare, workout)
+                preferences.forget(id)
+            }
         }
     }
 

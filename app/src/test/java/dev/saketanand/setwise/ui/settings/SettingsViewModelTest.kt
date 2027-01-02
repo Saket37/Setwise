@@ -28,6 +28,7 @@ import dev.saketanand.setwise.testing.FakeOnDeviceModel
 import dev.saketanand.setwise.testing.FakeUserSettingsRepository
 import dev.saketanand.setwise.testing.StubWorkoutRepository
 import dev.saketanand.setwise.util.DateProvider
+import java.io.IOException
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -447,6 +448,22 @@ class SettingsViewModelTest {
 
         assertEquals(BackupUi.Restored(SampleBackupSummary), vm.state.value.backup)
         assertEquals(mapOf(-1L to saved), healthPreferences.savedWorkouts()) // an id no workout has: deleted next time
+    }
+
+    @Test
+    fun `a restore is shown as done when only Health Connect's notes can't be written`() = runTest(dispatcher) {
+        fun stamp(start: String) = FinishedWorkoutStamp(1, Instant.parse(start), Instant.parse(start).plusSeconds(3600), null, null)
+        finished.value = listOf(stamp("2026-10-03T12:00:00Z"))
+        healthPreferences.remember(1, SavedWorkout("workout-1", version = 1, content = 0))
+        healthPreferences.failure = IOException("No space left on device")
+        backups.onRestore = { finished.value = listOf(stamp("2025-10-03T12:00:00Z")) }
+        val vm = viewModel()
+
+        vm.onAction(SettingsAction.OnBackupFileChosen("content://backup"))
+        vm.onAction(SettingsAction.OnConfirmRestore)
+
+        assertEquals(1, backups.restored)
+        assertEquals(BackupUi.Restored(SampleBackupSummary), vm.state.value.backup)
     }
 
     @Test

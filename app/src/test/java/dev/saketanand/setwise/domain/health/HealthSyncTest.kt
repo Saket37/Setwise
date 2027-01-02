@@ -17,6 +17,7 @@ import dev.saketanand.setwise.testing.FakeHealthStore
 import dev.saketanand.setwise.testing.FakeUserSettingsRepository
 import dev.saketanand.setwise.testing.StubWorkoutRepository
 import dev.saketanand.setwise.util.DateProvider
+import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -212,6 +213,21 @@ class HealthSyncTest {
         }
 
         assertEquals(listOf("Moved"), savedNames)
+    }
+
+    @Test
+    fun `a restore still counts when its workouts can't be matched, the phone's storage being full`() = test {
+        start()
+        workouts.put(session(1, "Logged before restoring"))
+        val lastYear = session(1, "Last year's", startedAt = noon.minusSeconds(365L * 86_400))
+
+        preferences.failure = IOException("No space left on device")
+        sync.whileHistoryIsReplaced { workouts.sessions.value = listOf(lastYear) }
+        assertEquals(listOf(lastYear), workouts.sessions.value)
+
+        preferences.failure = null
+        workouts.put(session(2, "Pull")) // saving goes on
+        assertTrue("Pull" in savedNames)
     }
 
     @Test
