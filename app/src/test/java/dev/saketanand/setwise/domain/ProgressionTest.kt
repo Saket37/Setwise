@@ -127,6 +127,34 @@ class ProgressionTest {
         assertNull(Progression.plateau(ohp, flat.take(3), now))
     }
 
+    @Test
+    fun `bodyweight reps that hold while the added weight goes up aren't a plateau`() {
+        val pullUp = exercise("Pull-up", "Bodyweight", "Back", ExerciseType.BODYWEIGHT)
+        // Twice a week for 4 weeks at 5 reps, from nothing added to 20 kg.
+        val heavier = (1..9).map { i -> session(i * 3 + 1, kg((9 - i) * 2.5, 5, 5, 4)) }
+        assertNull(Progression.plateau(pullUp, heavier, now))
+
+        // As many reps with 10 kg all along is one.
+        val flat = (1..9).map { i -> session(i * 3 + 1, kg(10.0, 5, 5, 4)) }
+        assertEquals(3, Progression.plateau(pullUp, flat, now)?.weeks)
+
+        // So is going back to less weight: it's the heaviest that counts, and since when.
+        val stopped = (1..14).map { i -> session(i * 3 + 1, if (i < 10) kg(10.0, 5, 5, 4) else kg(5.0, 5, 5, 4)) }
+        val plateau = Progression.plateau(pullUp, stopped, now)!!
+        assertEquals(stopped[8].startedAt to 9, plateau.since to plateau.sessions)
+
+        // More reps week by week at the new weight, still fewer than without it.
+        val catchingUp = (1..14).map { i -> session(i * 3 + 1, if (i < 10) kg(10.0, 12 - i, 2) else bodyweight(15, 15, 12)) }
+        assertNull(Progression.plateau(pullUp, catchingUp, now))
+
+        // Without any weight, as before. Held for longer with a vest on is progress too.
+        assertEquals(3, Progression.plateau(pullUp, (1..9).map { i -> session(i * 3 + 1, bodyweight(9, 8, 7)) }, now)?.weeks)
+        val plank = exercise("Plank", "Bodyweight", "Core", ExerciseType.BODYWEIGHT, timed = true)
+        fun vest(kg: Double?) = listOf(LoggedSet(kg, null, 60, null), LoggedSet(kg, null, 45, null))
+        assertNull(Progression.plateau(plank, (1..9).map { i -> session(i * 3 + 1, vest((9 - i) * 1.0)) }, now))
+        assertEquals(3, Progression.plateau(plank, (1..9).map { i -> session(i * 3 + 1, vest(null)) }, now)?.weeks)
+    }
+
     private fun warmUp() = listOf(LoggedSet(40.0, 10, null, null))
     private fun kg(weight: Double, vararg reps: Int) = reps.map { LoggedSet(weight, it, null, null) }
     private fun bodyweight(vararg reps: Int) = reps.map { LoggedSet(null, it, null, null) }

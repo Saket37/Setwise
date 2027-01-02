@@ -96,13 +96,15 @@ object Progression {
      * A stall in the last [WINDOW_DAYS] days: no new best (by more than [FLAT_TOLERANCE]) for
      * [MIN_WEEKS]+ weeks over [MIN_SESSIONS]+ sessions, and it's still being trained. Slow but
      * steady gains keep setting new bests, so they aren't one. Not when the last two sessions
-     * say it's ready for more (that's progress about to happen).
+     * say it's ready for more (that's progress about to happen). Bodyweight exercises are
+     * measured in reps or seconds, but more weight added is progress too.
      */
     fun plateau(exercise: Exercise, history: List<ExerciseSession>, now: Instant): Plateau? {
         val measure = measureOf(exercise) ?: return null
         if (readyForMore(history.mapNotNull { working(it, measure) })) return null
         val values = history
             .filter { Duration.between(it.startedAt, now).toDays() <= WINDOW_DAYS }
+            .sinceHeaviest(measure)
             .mapNotNull { session -> best(session, measure)?.let { session.startedAt to it } }
         if (values.size < MIN_SESSIONS) return null
         val lastAt = values.first().first
@@ -178,6 +180,18 @@ object Progression {
 
     private fun amount(set: LoggedSet, measure: Measure): Int? =
         if (measure == Measure.Seconds) set.durationSec else set.reps
+
+    /**
+     * Reps or seconds: from the first session with the most added weight on, as they're fewer with
+     * more of it. An estimated 1RM already counts the weight.
+     */
+    private fun List<ExerciseSession>.sinceHeaviest(measure: Measure): List<ExerciseSession> {
+        if (measure == Measure.Weight) return this
+        fun added(session: ExerciseSession) = session.sets.maxOfOrNull { it.weightKg ?: 0.0 } ?: 0.0
+        val heaviest = maxOfOrNull(::added) ?: return this
+        val since = filter { added(it) >= heaviest - EPSILON }.minOf { it.startedAt }
+        return filter { it.startedAt >= since }
+    }
 
     /** A session's best: estimated 1RM, most reps, or longest hold. */
     private fun best(session: ExerciseSession, measure: Measure): Double? = when (measure) {
