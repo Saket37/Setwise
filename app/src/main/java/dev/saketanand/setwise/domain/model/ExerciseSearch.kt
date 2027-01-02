@@ -1,0 +1,43 @@
+package dev.saketanand.setwise.domain.model
+
+import java.util.Locale
+
+/**
+ * What's typed into an exercise search: every word of it has to be in the name, in any order.
+ * Hyphens, brackets and spaces don't matter ("pull up" and "pullup" find Pull-up), gym shorthand
+ * counts as what it stands for ("ohp", "db curl"), and a word may be unfinished, as it's typed.
+ */
+class ExerciseSearch(query: String) {
+
+    private val typed = words(query)
+
+    /** Nothing but punctuation was typed: only names that have it. */
+    private val symbols = query.trim().takeIf { typed.isEmpty() }.orEmpty()
+
+    fun matches(name: String): Boolean {
+        if (typed.isEmpty()) return symbols in name
+        val words = words(name)
+        // The user's own exercises may be named in shorthand ("DB Fly").
+        val spelledOut = words.flatMap { ExerciseNames.MEANINGS[it] ?: listOf(it) }
+        return typed.all { it.isIn(words) || it.isIn(spelledOut) }
+    }
+
+    private fun String.isIn(words: List<String>): Boolean {
+        // "dl" is a deadlift, not the middle of "handle".
+        val meaning = ExerciseNames.MEANINGS[this] ?: return isPartOf(words) || singular().isPartOf(words)
+        return words.any { it.startsWith(this) } || meaning.all { it.isPartOf(words) }
+    }
+
+    private fun String.singular() = if (length > SHORTEST_PLURAL) removeSuffix("s") else this
+
+    /** Inside one word, or from the start of one on into the next ("tbar" in T-Bar). */
+    private fun String.isPartOf(words: List<String>) =
+        words.any { this in it } || words.indices.any { from -> words.drop(from).joinToString("").startsWith(this) }
+
+    private companion object {
+        const val SHORTEST_PLURAL = 3
+        val NOT_A_WORD = Regex("[^\\p{L}\\p{M}\\p{N}]+")
+
+        fun words(text: String) = text.lowercase(Locale.ROOT).split(NOT_A_WORD).filter { it.isNotEmpty() }
+    }
+}
