@@ -236,6 +236,10 @@ class HealthConnectStoreTest {
 
         assertEquals(BodyWeightReading(start.plusSeconds(30), 71.5), store.latestBodyWeight(start))
         assertEquals(null, store.latestBodyWeight(start.plusSeconds(60)))
+
+        // A suitcase on the scale afterwards: not the user, whose own weight still counts.
+        client.insertRecords(listOf(WeightRecord(start.plusSeconds(40), null, Mass.kilograms(3.0), scale)))
+        assertEquals(BodyWeightReading(start.plusSeconds(30), 71.5), store.latestBodyWeight(start))
     }
 
     private var clock = 1L

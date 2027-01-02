@@ -16,6 +16,7 @@ import dev.saketanand.setwise.domain.health.HealthFeature
 import dev.saketanand.setwise.domain.health.HealthStore
 import dev.saketanand.setwise.domain.health.HeartRateReading
 import dev.saketanand.setwise.domain.health.WorkoutToSave
+import dev.saketanand.setwise.domain.model.UserSettings
 import dev.saketanand.setwise.util.DateProvider
 import java.time.Duration
 import java.time.Instant
@@ -88,6 +89,9 @@ class HealthConnectStore(
     override suspend fun latestBodyWeight(since: Instant): BodyWeightReading? = connect()
         // Newest first, in case there's more than a page.
         .readRecords(ReadRecordsRequest(WeightRecord::class, TimeRangeFilter.after(since), ascendingOrder = false))
-        .records.maxByOrNull { it.time }
+        .records
+        // Not a suitcase or a pet: it would hide the user's own weight from before it.
+        .filter { it.weight.inKilograms in UserSettings.BODY_WEIGHT_RANGE_KG }
+        .maxByOrNull { it.time }
         ?.let { BodyWeightReading(it.time, it.weight.inKilograms) }
 }
