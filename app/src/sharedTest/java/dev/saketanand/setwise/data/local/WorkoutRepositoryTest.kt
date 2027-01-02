@@ -11,6 +11,7 @@ import dev.saketanand.setwise.data.local.entity.WorkoutEntity
 import dev.saketanand.setwise.data.local.entity.WorkoutExerciseEntity
 import dev.saketanand.setwise.data.repository.TemplateRepositoryImpl
 import dev.saketanand.setwise.data.repository.WorkoutRepositoryImpl
+import dev.saketanand.setwise.domain.health.HeartRateCalories
 import dev.saketanand.setwise.domain.model.CalorieEstimate
 import dev.saketanand.setwise.domain.model.CardioValues
 import dev.saketanand.setwise.domain.model.ExerciseType
@@ -370,6 +371,21 @@ class WorkoutRepositoryTest {
         val cleared = repository.observeSession(model).first()!!
         assertEquals(listOf(null, null, null), listOf(cleared.calories, cleared.intensity, cleared.caloriesSource))
         assertEquals(200, repository.observeSession(untouched).first()!!.calories)
+    }
+
+    @Test
+    fun editingSetsKeepsCaloriesFromHeartRateUntilTheTimesChange() = runTest {
+        val id = finishWithBench(startedAt = 1_000, kg = 60.0)
+        suspend fun estimate() = repository.observeSession(id).first()!!.let { Triple(it.calories, it.caloriesSource, it.intensity) }
+        repository.setCalories(id, CalorieEstimate(592, Intensity.Vigorous), HeartRateCalories.SOURCE)
+        repository.setInsight(id, "About the old sets")
+
+        repository.finishEditing(id, emptyList())
+        assertEquals(Triple(592, HeartRateCalories.SOURCE, null), estimate()) // how hard it was does come from the sets
+        assertNull(repository.observeSession(id).first()!!.insight)
+
+        repository.updateFinishedTimes(id, Instant.ofEpochMilli(1_000), Instant.ofEpochMilli(9_000))
+        assertEquals(Triple(null, null, null), estimate())
     }
 
     @Test

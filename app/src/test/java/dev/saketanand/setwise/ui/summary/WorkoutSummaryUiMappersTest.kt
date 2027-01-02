@@ -46,7 +46,8 @@ class WorkoutSummaryUiMappersTest {
         fun source(stored: String?) = session().copy(calories = 320, caloriesSource = stored).toSummaryUi(zone).caloriesSource
         assertEquals(CaloriesSourceUi.OnDevice, source("on_device_model"))
         assertEquals(CaloriesSourceUi.Formula, source("formula"))
-        assertEquals(null, source("heart_rate")) // not one the app labels yet
+        assertEquals(CaloriesSourceUi.HeartRate, source("heart_rate"))
+        assertEquals(null, source("something newer"))
         assertEquals(null, source(null))
     }
 

@@ -88,6 +88,7 @@ fun SummaryStats(uiState: WorkoutSummaryUiState, onAddBodyWeight: () -> Unit, mo
                     caption = when (uiState.caloriesSource) {
                         CaloriesSourceUi.OnDevice -> stringResource(R.string.calories_by_model)
                         CaloriesSourceUi.Formula -> stringResource(R.string.calories_by_formula)
+                        CaloriesSourceUi.HeartRate -> stringResource(R.string.calories_by_heart_rate)
                         null -> null
                     },
                 )
