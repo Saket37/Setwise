@@ -75,6 +75,23 @@ class TabNavigationTest {
         assertOn(Route.History::class, over = Route.Home::class)
     }
 
+    @Test
+    fun aWorkoutSharedBeforeSetupIsFinishedLeavesSetupAtTheBottom() {
+        start(Route.Onboarding)
+        go { navigate(Route.ImportWorkouts()) }
+
+        go { finishInTab(Route.History) }
+        assertOn(Route.History::class, over = Route.Onboarding::class)
+        go { navigateToTab(Route.Settings) }
+        assertOn(Route.Settings::class, over = Route.Onboarding::class)
+
+        // Home opened from there is the bottom for the other tabs.
+        go { navigateToTab(Route.Home) }
+        go { navigateToTab(Route.History) }
+        go { navigateToTab(Route.Settings) }
+        assertOn(Route.Settings::class, over = Route.Home::class)
+    }
+
     private fun backFromEveryTabGoesHomeAndThenLeaves() {
         go { navigateToTab(Route.History) }
         go { navigateToTab(Route.Settings) }

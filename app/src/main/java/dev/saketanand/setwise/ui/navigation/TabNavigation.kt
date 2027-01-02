@@ -1,6 +1,7 @@
 package dev.saketanand.setwise.ui.navigation
 
 import androidx.navigation.NavController
+import androidx.navigation.NavGraph.Companion.findStartDestination
 
 /**
  * Opens a tab. Home stays at the bottom of the back stack with at most one other tab on it, so
@@ -10,8 +11,14 @@ import androidx.navigation.NavController
  * @param restoreState the tab as it was left; false: from its top.
  */
 fun NavController.navigateToTab(tab: Route, restoreState: Boolean = true) {
+    val homeIsOpen = runCatching { getBackStackEntry<Route.Home>() }.isSuccess
     navigate(tab) {
-        popUpTo<Route.Home> { saveState = true }
+        if (homeIsOpen) {
+            popUpTo<Route.Home> { saveState = true }
+        } else {
+            // A workout shared before setup was finished: setup is still at the bottom.
+            popUpTo(graph.findStartDestination().id) { saveState = true }
+        }
         launchSingleTop = true
         this.restoreState = restoreState
     }
