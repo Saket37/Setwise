@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
@@ -33,6 +32,7 @@ import dev.saketanand.setwise.ui.navigation.AppLink
 import dev.saketanand.setwise.ui.navigation.Route
 import dev.saketanand.setwise.ui.navigation.SetwiseNavHost
 import dev.saketanand.setwise.ui.navigation.TopLevelDestination
+import dev.saketanand.setwise.ui.navigation.navigateToTab
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -84,7 +84,7 @@ fun SetwiseAppRoot(
                     val selected = currentDestination.isOn(destination)
                     NavigationBarItem(
                         selected = selected,
-                        onClick = { navController.navigateToTab(destination) },
+                        onClick = { navController.navigateToTab(destination.route) },
                         icon = {
                             Icon(
                                 imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
@@ -116,14 +116,5 @@ private fun NavHostController.open(link: AppLink) {
         is AppLink.SharedText -> navigate(Route.ImportWorkouts(link.text))
         is AppLink.SharedFile -> navigate(Route.ImportWorkouts(sharedFile = link.uri))
         is AppLink.SharedImages -> navigate(Route.ImportWorkouts(sharedImages = link.uris))
-    }
-}
-
-/** Standard tab switch: one copy of each tab on the back stack, each tab's state kept. */
-private fun NavHostController.navigateToTab(tab: TopLevelDestination) {
-    navigate(tab.route) {
-        popUpTo(graph.findStartDestination().id) { saveState = true }
-        launchSingleTop = true
-        restoreState = true
     }
 }

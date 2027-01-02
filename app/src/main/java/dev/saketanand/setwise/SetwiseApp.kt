@@ -12,6 +12,7 @@ import dev.saketanand.setwise.di.appModule
 import dev.saketanand.setwise.di.viewModelModule
 import dev.saketanand.setwise.domain.CalorieSync
 import dev.saketanand.setwise.domain.ai.OnDeviceModel
+import dev.saketanand.setwise.domain.health.HealthSync
 import dev.saketanand.setwise.timer.RestNotifications
 import dev.saketanand.setwise.timer.RestTimerCoordinator
 import kotlinx.coroutines.CoroutineDispatcher
@@ -40,11 +41,18 @@ class SetwiseApp : Application() {
         RestNotifications.createChannels(this)
         get<RestTimerCoordinator>().start()
 
+        // Health Connect, for what's turned on in Settings; again each time the app is opened.
+        val healthSync: HealthSync = get()
+        healthSync.start(appScope)
+
         // The on-device model frees its client while the app is in the background.
         val model: OnDeviceModel = get()
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
-                override fun onStart(owner: LifecycleOwner) = model.onAppInBackground(false)
+                override fun onStart(owner: LifecycleOwner) {
+                    model.onAppInBackground(false)
+                    healthSync.refresh()
+                }
                 override fun onStop(owner: LifecycleOwner) = model.onAppInBackground(true)
             },
         )

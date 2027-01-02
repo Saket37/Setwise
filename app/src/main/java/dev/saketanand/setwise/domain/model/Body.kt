@@ -71,8 +71,9 @@ object BodyRules {
         return null
     }
 
+    /** The profile's, as it's the newest: also typed in or from a scale since the last check. */
     fun latestWeight(measurements: List<BodyMeasurement>, profile: UserSettings): Double? =
-        measurements.firstOrNull { it.weightKg != null }?.weightKg ?: profile.bodyWeightKg
+        profile.bodyWeightKg ?: measurements.firstOrNull { it.weightKg != null }?.weightKg
 
     fun mifflinStJeor(weightKg: Double, heightCm: Double, age: Int, sex: Sex): Int =
         (10 * weightKg + 6.25 * heightCm - 5 * age + if (sex == Sex.Male) 5 else -161).roundToInt()

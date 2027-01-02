@@ -83,7 +83,7 @@ object CalorieFormula {
     fun cardioKcal(exercise: Exercise, values: CardioValues, kcalPerMetHour: Double): Double {
         val seconds = values.durationSec ?: return 0.0
         val minutes = seconds / 60.0
-        val speedKmh = values.averageSpeedKmh() ?: values.distanceKm?.let { it / (minutes / 60.0) }
+        val speedKmh = values.speedKmh()
         val grade = (values.inclinePct ?: 0.0) / 100
         val vo2 = when (exercise.calorieMethod) {
             // ml O2 / kg / min. Above ~8 km/h the treadmill is run, below it walked.
@@ -95,11 +95,6 @@ object CalorieFormula {
         // 1 MET = 3.5 ml/kg/min; kcal = MET × (kcal per MET-hour) × hours.
         val met = vo2?.let { it / 3.5 } ?: exercise.met ?: typicalMet(exercise.calorieMethod)
         return met * kcalPerMetHour * (minutes / 60.0)
-    }
-
-    private fun CardioValues.averageSpeedKmh(): Double? = when {
-        speedMinKmh != null && speedMaxKmh != null -> (speedMinKmh + speedMaxKmh) / 2
-        else -> speedMinKmh ?: speedMaxKmh
     }
 
     private fun metersPerMinute(kmh: Double) = kmh * 1000 / 60
@@ -127,5 +122,6 @@ object CalorieFormula {
         else -> Intensity.Vigorous
     }
 
-    private const val RUN_FROM_KMH = 8.0
+    /** A treadmill is run from this speed on, and walked below it. */
+    const val RUN_FROM_KMH = 8.0
 }

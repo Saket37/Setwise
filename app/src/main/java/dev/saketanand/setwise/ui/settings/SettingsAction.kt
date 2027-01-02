@@ -1,5 +1,6 @@
 package dev.saketanand.setwise.ui.settings
 
+import dev.saketanand.setwise.domain.health.HealthFeature
 import dev.saketanand.setwise.domain.model.Sex
 import java.time.DayOfWeek
 
@@ -51,6 +52,31 @@ sealed interface SettingsAction {
     data class OnRestVibrateChange(val on: Boolean) : SettingsAction
     data class OnWorkoutNotificationChange(val on: Boolean) : SettingsAction
 
+    data class OnHealthSwitch(val feature: HealthFeature, val on: Boolean) : SettingsAction
+
+    /** Back from Health Connect's permission screen, whatever was chosen. */
+    data class OnHealthPermissionsAnswered(val feature: HealthFeature) : SettingsAction
+
+    /** Opens Health Connect, or where to install it (handled in SettingsScreenRoot). */
+    data object OnOpenHealthConnect : SettingsAction
+
     /** Opens "Import from Strong" (handled in SettingsScreenRoot). */
     data object OnImportClick : SettingsAction
+
+    /** Opens the system's save dialog (handled in SettingsScreenRoot), which answers with [OnBackupFileCreated]. */
+    data object OnExportBackupClick : SettingsAction
+
+    /** Opens the system's file chooser (handled in SettingsScreenRoot), which answers with [OnBackupFileChosen]. */
+    data object OnRestoreBackupClick : SettingsAction
+    data class OnBackupFileCreated(val uri: String) : SettingsAction
+    data class OnBackupFileChosen(val uri: String) : SettingsAction
+    data object OnConfirmRestore : SettingsAction
+
+    /** A backup's message or question, closed. */
+    data object OnBackupMessageDismiss : SettingsAction
+}
+
+/** One-off, handled in SettingsScreenRoot. */
+sealed interface SettingsEvent {
+    data class AskForHealthPermissions(val feature: HealthFeature, val permissions: Set<String>) : SettingsEvent
 }

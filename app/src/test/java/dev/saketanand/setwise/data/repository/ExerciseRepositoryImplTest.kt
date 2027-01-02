@@ -44,14 +44,14 @@ class ExerciseRepositoryImplTest {
     }
 
     @Test
-    fun `search query is trimmed before reaching the dao`() = runTest {
-        val dao = FakeExerciseDao(emptyList())
-        ExerciseRepositoryImpl(dao).observeExercises("  press ", "Chest").test {
-            awaitItem()
+    fun `the search is by words, the muscle group by the dao`() = runTest {
+        val names = listOf("Lat Pulldown", "Pin-up Pull", "Pull-up", "Treadmill")
+        val dao = FakeExerciseDao(names.mapIndexed { i, name -> treadmill.copy(id = i + 1L, name = name) })
+        ExerciseRepositoryImpl(dao).observeExercises("  pull up ", "Back").test {
+            assertEquals(listOf("Pull-up", "Pin-up Pull"), awaitItem().map { it.name })
             awaitComplete()
         }
-        assertEquals("press", dao.lastQuery)
-        assertEquals("Chest", dao.lastMuscleGroup)
+        assertEquals("Back", dao.lastMuscleGroup)
     }
 
     @Test
@@ -78,11 +78,9 @@ class ExerciseRepositoryImplTest {
     ) : ExerciseDao {
         override suspend fun renameBuiltIn(from: String, to: String): Int = 0
 
-        var lastQuery: String? = null
         var lastMuscleGroup: String? = null
 
-        override fun observeExercises(query: String, muscleGroup: String?): Flow<List<ExerciseEntity>> {
-            lastQuery = query
+        override fun observeExercises(muscleGroup: String?): Flow<List<ExerciseEntity>> {
             lastMuscleGroup = muscleGroup
             return flowOf(rows)
         }

@@ -49,6 +49,18 @@ data class ExerciseHistorySetRow(
     val durationSec: Int?,
 )
 
+/** A finished workout without its sets. */
+data class FinishedStampRow(
+    val id: Long,
+    val startedAt: Long,
+    val endedAt: Long,
+    val calories: Int?,
+    val caloriesSource: String?,
+)
+
+/** Everything another app is told of a finished workout, as one text: different once any of it changes. */
+data class FinishedContentRow(val id: Long, val content: String)
+
 /** A finished workout with its totals, for the History list. */
 data class WorkoutHistoryRow(
     val id: Long,

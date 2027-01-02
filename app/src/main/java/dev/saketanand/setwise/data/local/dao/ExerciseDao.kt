@@ -20,21 +20,19 @@ import kotlinx.coroutines.flow.Flow
 interface ExerciseDao {
 
     /**
-     * Exercise list with search + muscle-group filter.
+     * Exercise list with muscle-group filter. Searched by name in the repository (ExerciseSearch):
+     * LIKE can't look past the hyphen in "Pull-up".
      *
-     * @param query text to search in the name; "" matches everything (pattern becomes '%%').
-     *   SQLite LIKE is case-insensitive for ASCII, so "bench" finds "Bench Press".
      * @param muscleGroup selected filter chip; null means "All".
      */
     @Query(
         """
         SELECT * FROM exercises
         WHERE (:muscleGroup IS NULL OR muscleGroup = :muscleGroup)
-          AND name LIKE '%' || :query || '%'
         ORDER BY name COLLATE NOCASE
         """
     )
-    fun observeExercises(query: String, muscleGroup: String?): Flow<List<ExerciseEntity>>
+    fun observeExercises(muscleGroup: String?): Flow<List<ExerciseEntity>>
 
     /**
      * Muscle groups for the filter chips, biggest first (Back, Chest, Shoulders… before Calves),
