@@ -56,6 +56,12 @@ class HealthSync(
      */
     fun refresh() = refreshes.update { it + 1 }
 
+    /**
+     * For restoring a backup: runs [replace], which swaps the whole history, with no saving going on.
+     * A backup brings its own workout ids, so afterwards one may belong to a different workout.
+     */
+    suspend fun whileHistoryIsReplaced(replace: suspend () -> Unit) = workoutSaver.whileHistoryIsReplaced(replace)
+
     /** Runs until cancelled. Separate from [start] for tests. */
     suspend fun run() = coroutineScope {
         launch { keepWorkoutsSaved() }

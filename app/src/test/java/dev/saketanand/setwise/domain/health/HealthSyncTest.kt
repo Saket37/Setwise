@@ -140,6 +140,79 @@ class HealthSyncTest {
     }
 
     @Test
+    fun `restoring a backup brings Health Connect in step, without mixing up workouts that share an id`() = test {
+        start()
+        val kept = session(3, "In both", startedAt = noon.minusSeconds(7200))
+        workouts.put(session(1, "Logged before restoring"), session(2, "Not in the backup"), kept)
+        val lastYear = session(1, "Last year's", startedAt = noon.minusSeconds(365L * 86_400))
+
+        sync.whileHistoryIsReplaced { workouts.sessions.value = listOf(lastYear, kept) }
+        sync.refresh()
+
+        // Last year's is from before the switch: it must not take over the record of the one it replaced.
+        assertEquals(listOf("In both"), savedNames)
+        assertEquals(setOf(3L), preferences.saved.keys)
+    }
+
+    @Test
+    fun `after restoring, a workout changed since the backup is saved as the backup has it, once`() = test {
+        start()
+        workouts.put(session(1, "Push", startedAt = noon.minusSeconds(600)))
+
+        sync.whileHistoryIsReplaced { workouts.sessions.value = listOf(session(1, "Push")) } // the start was corrected since
+        sync.refresh()
+
+        assertEquals(noon, store.workouts.values.single().session.startedAt)
+    }
+
+    @Test
+    fun `a restore while Health Connect can't be reached is caught up with later`() = test {
+        start()
+        workouts.put(session(1, "Logged before restoring"))
+        val lastYear = session(1, "Last year's", startedAt = noon.minusSeconds(365L * 86_400))
+
+        store.allowed = emptySet()
+        sync.whileHistoryIsReplaced { workouts.sessions.value = listOf(lastYear) }
+        sync.refresh()
+        assertEquals(listOf("Logged before restoring"), savedNames)
+
+        store.allowed = HealthFeature.entries.toSet()
+        sync.refresh()
+        assertEquals(emptyList<String>(), savedNames)
+        assertTrue(preferences.saved.isEmpty())
+    }
+
+    @Test
+    fun `a pass that was waiting for the restore doesn't save by the history from before it`() = test {
+        start()
+        val moved = session(3, "Moved", startedAt = noon.minusSeconds(400L * 86_400))
+        workouts.put(session(3, "Moved"), session(1, "Push"))
+        workouts.put(moved)
+        val lastYear = session(1, "Last year's", startedAt = noon.minusSeconds(365L * 86_400))
+
+        sync.whileHistoryIsReplaced {
+            workouts.put(session(2, "Just finished"))
+            workouts.sessions.value = listOf(lastYear, moved)
+        }
+
+        assertEquals(listOf("Moved"), savedNames)
+    }
+
+    @Test
+    fun `a restore that fails leaves Health Connect alone`() = test {
+        start()
+        workouts.put(session(1, "Push"))
+
+        runCatching { sync.whileHistoryIsReplaced { error("disk full") } }
+        sync.refresh()
+
+        assertEquals(listOf("Push"), savedNames)
+        assertEquals(1, store.saves)
+        workouts.put(session(2, "Pull")) // saving goes on
+        assertEquals(listOf("Push", "Pull"), savedNames)
+    }
+
+    @Test
     fun `nothing is sent without permission, and everything once it's back`() = test {
         store.allowed = emptySet()
         start()

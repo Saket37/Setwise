@@ -36,6 +36,7 @@ data class SettingsUiState(
     val editor: SettingsEditor? = null,
     val ai: AiStatusUi = AiStatusUi(),
     val health: HealthUi = HealthUi(),
+    val backup: BackupUi = BackupUi.Idle,
 )
 
 /** "Connected apps": Health Connect and its three switches. */

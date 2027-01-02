@@ -7,8 +7,10 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
+import dev.saketanand.setwise.data.backup.BackupRepositoryImpl
 import dev.saketanand.setwise.data.dev.DevDataSeeder
 import dev.saketanand.setwise.data.files.ContentResolverFileTextReader
+import dev.saketanand.setwise.data.files.UserFiles
 import dev.saketanand.setwise.data.health.DataStoreHealthPreferences
 import dev.saketanand.setwise.data.health.HealthConnectStore
 import dev.saketanand.setwise.data.local.SetwiseDatabase
@@ -45,6 +47,7 @@ import dev.saketanand.setwise.domain.health.HealthPreferences
 import dev.saketanand.setwise.domain.health.HealthStore
 import dev.saketanand.setwise.domain.health.HealthSwitches
 import dev.saketanand.setwise.domain.health.HealthSync
+import dev.saketanand.setwise.domain.repository.BackupRepository
 import dev.saketanand.setwise.domain.repository.BodyRepository
 import dev.saketanand.setwise.domain.repository.DayMarkRepository
 import dev.saketanand.setwise.domain.repository.ExerciseEditor
@@ -142,6 +145,8 @@ val appModule = module {
     single { get<SetwiseDatabase>().templateDao() }
     single { get<SetwiseDatabase>().dayMarkDao() }
     single { get<SetwiseDatabase>().bodyMeasurementDao() }
+    single { UserFiles(androidContext(), get(IoDispatcher)) }
+    single<BackupRepository> { BackupRepositoryImpl(get(), get(), get(), get(), get(), get(DefaultDispatcher)) }
 
     // App preferences (seed version now; settings like body weight later). One instance per file.
     single<DataStore<Preferences>> {

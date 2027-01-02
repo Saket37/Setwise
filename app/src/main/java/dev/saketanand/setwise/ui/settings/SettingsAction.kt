@@ -62,6 +62,18 @@ sealed interface SettingsAction {
 
     /** Opens "Import from Strong" (handled in SettingsScreenRoot). */
     data object OnImportClick : SettingsAction
+
+    /** Opens the system's save dialog (handled in SettingsScreenRoot), which answers with [OnBackupFileCreated]. */
+    data object OnExportBackupClick : SettingsAction
+
+    /** Opens the system's file chooser (handled in SettingsScreenRoot), which answers with [OnBackupFileChosen]. */
+    data object OnRestoreBackupClick : SettingsAction
+    data class OnBackupFileCreated(val uri: String) : SettingsAction
+    data class OnBackupFileChosen(val uri: String) : SettingsAction
+    data object OnConfirmRestore : SettingsAction
+
+    /** A backup's message or question, closed. */
+    data object OnBackupMessageDismiss : SettingsAction
 }
 
 /** One-off, handled in SettingsScreenRoot. */

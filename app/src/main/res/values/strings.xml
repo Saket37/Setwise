@@ -452,6 +452,47 @@
     <!-- Import from Strong -->
     <string name="share_target_label">Import to Setwise</string>
     <string name="settings_data">Data</string>
+    <string name="backup_export">Export backup</string>
+    <string name="backup_export_detail">Workouts, templates, exercises, body checks and settings, in one file you keep</string>
+    <string name="backup_saving">Saving…</string>
+    <string name="backup_restore">Restore backup</string>
+    <string name="backup_restore_detail">Replaces everything in the app with a backup file</string>
+    <string name="backup_reading">Reading…</string>
+    <string name="backup_restoring">Restoring your backup…</string>
+    <string name="backup_restore_title">Replace everything?</string>
+    <!-- 1: "2 Jan 2027, 18:30"; 2: "42 workouts, 3 templates" -->
+    <string name="backup_restore_message">Backup from %1$s: %2$s.\n\nIt replaces everything in the app now: workouts, templates, body checks and settings. This can\'t be undone.</string>
+    <string name="backup_replace">Replace</string>
+    <string name="backup_saved_title">Backup saved</string>
+    <string name="backup_saved_message">It has %1$s and your settings.</string>
+    <string name="backup_saved_without_running">The workout you\'re doing now isn\'t in it: finish it and export again to include it.</string>
+    <string name="backup_restored_title">Backup restored</string>
+    <string name="backup_restored_message">The app now has %1$s and your settings from the backup.</string>
+    <string name="backup_not_saved_title">Backup not saved</string>
+    <string name="backup_not_restored_title">Nothing was restored</string>
+    <string name="backup_problem_cant_write">The file couldn\'t be written. If one was created, it isn\'t a complete backup: delete it, and try again or choose another place.</string>
+    <string name="backup_problem_cant_read">The file couldn\'t be read. Check that it\'s still there, and try again.</string>
+    <string name="backup_problem_not_a_backup">That file isn\'t a Setwise backup. To add workouts from another app, use Import workouts.</string>
+    <string name="backup_problem_newer_app">That backup was made by a newer version of Setwise. Update the app, then restore it.</string>
+    <string name="backup_problem_damaged">That backup is incomplete or was changed, so it can\'t be restored. What\'s in the app is unchanged.</string>
+    <string name="backup_problem_workout_running">A workout is in progress. Finish or discard it first.</string>
+    <string name="backup_problem_restore_failed">Something went wrong while restoring. What\'s in the app is unchanged.</string>
+    <plurals name="backup_workouts">
+        <item quantity="one">%1$d workout</item>
+        <item quantity="other">%1$d workouts</item>
+    </plurals>
+    <plurals name="backup_templates">
+        <item quantity="one">%1$d template</item>
+        <item quantity="other">%1$d templates</item>
+    </plurals>
+    <plurals name="backup_custom_exercises">
+        <item quantity="one">%1$d exercise of your own</item>
+        <item quantity="other">%1$d exercises of your own</item>
+    </plurals>
+    <plurals name="backup_body_checks">
+        <item quantity="one">%1$d body check</item>
+        <item quantity="other">%1$d body checks</item>
+    </plurals>
     <string name="import_title">Import workouts</string>
     <string name="import_settings_detail">From Strong, Hevy, FitNotes and others: a CSV file, screenshots, or shared text</string>
     <string name="import_how">Choose a CSV export (Strong, Hevy, FitNotes…) or screenshots of your workouts, or paste text. From Strong you can also Share a workout to Setwise. You check everything before it\'s imported.</string>

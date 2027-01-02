@@ -48,6 +48,9 @@ class HealthSwitches(
 
     suspend fun turnOff(feature: HealthFeature) = preferences.setOn(feature, false)
 
+    /** See [HealthSync.whileHistoryIsReplaced]. */
+    suspend fun whileHistoryIsReplaced(replace: suspend () -> Unit) = sync.whileHistoryIsReplaced(replace)
+
     // Health Connect doesn't narrow what it throws (it can be updating).
     @Suppress("TooGenericExceptionCaught")
     private suspend fun allowed(): Set<HealthFeature> = try {
