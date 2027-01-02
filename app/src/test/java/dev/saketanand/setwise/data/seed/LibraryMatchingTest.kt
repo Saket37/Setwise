@@ -7,6 +7,7 @@ import dev.saketanand.setwise.domain.ai.QuickLogInterpreter
 import dev.saketanand.setwise.domain.ai.QuickLogResult
 import dev.saketanand.setwise.domain.ai.WorkoutImporter
 import dev.saketanand.setwise.domain.model.Exercise
+import dev.saketanand.setwise.domain.model.ExerciseNames
 import dev.saketanand.setwise.domain.model.WorkoutSession
 import dev.saketanand.setwise.domain.repository.ExerciseRepository
 import dev.saketanand.setwise.testing.FakeOnDeviceModel
@@ -69,6 +70,41 @@ class LibraryMatchingTest {
             ),
             plan.workouts.single().exercises.map { it.match?.name },
         )
+    }
+
+    @Test
+    fun `Strong's names for what's called something else here`() = runTest {
+        val expected = mapOf(
+            "Running (Treadmill)" to "Treadmill",
+            "Running" to "Outdoor Run",
+            "Walking" to "Outdoor Walk",
+            "Cycling (Indoor)" to "Stationary Bike",
+            "Elliptical Machine" to "Elliptical",
+            "Rowing (Machine)" to "Rowing Machine",
+            "Stair Machine" to "Stair Climber",
+            "Face Pull (Cable)" to "Face Pull (Rope)",
+            "Reverse Fly (Dumbbell)" to "Rear Delt Fly (Dumbbell)",
+            "Reverse Fly (Cable)" to "Rear Delt Fly (Cable)",
+            "Reverse Fly (Machine)" to "Rear Delt Fly (Machine)",
+            "Bent Over One Arm Row (Dumbbell)" to "Single-arm Row (Dumbbell)",
+            "Seated Overhead Press (Dumbbell)" to "Overhead Press (Dumbbell)",
+            "Strict Military Press (Barbell)" to "Overhead Press (Barbell)",
+            "Seated Calf Raise (Plate Loaded)" to "Seated Calf Raise (Machine)",
+            "Squat (Barbell)" to "Back Squat (Barbell)",
+            "Pull Up" to "Pull-up",
+            "Pull Up (Assisted)" to "Assisted Pull-up (Machine)",
+            "Pec Deck (Machine)" to "Chest Fly (Machine)",
+            "Hip Abductor (Machine)" to "Hip Abduction (Machine)",
+            "Leg Extension (Machine)" to "Leg Extension",
+            "Trap Bar Deadlift" to "Deadlift (Trap Bar)",
+            // Done with something else than the library's: kept apart.
+            "Standing Calf Raise (Barbell)" to null,
+            "Standing Calf Raise (Bodyweight)" to null,
+            "Bench Press (Cable)" to null,
+            "Iso-Lateral Row (Machine)" to null,
+        )
+        val found = expected.keys.associateWith { name -> assistant.findMatch(ExerciseNames.soundAlikeFixed(name, library), library)?.name }
+        assertEquals(expected, found)
     }
 
     @Test

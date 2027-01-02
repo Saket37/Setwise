@@ -7,6 +7,7 @@ import dev.saketanand.setwise.domain.model.ExerciseNames
 import dev.saketanand.setwise.domain.model.ExerciseType
 import dev.saketanand.setwise.domain.model.NewExercise
 import dev.saketanand.setwise.domain.model.SharedExercise
+import dev.saketanand.setwise.domain.model.SharedSet
 import dev.saketanand.setwise.domain.model.SharedWorkout
 import dev.saketanand.setwise.domain.model.StrongShareParser
 import dev.saketanand.setwise.domain.repository.ExerciseRepository
@@ -46,13 +47,14 @@ class WorkoutImporter(
 
     /** As [plan] for workouts read from anywhere ([ImportReader]). */
     suspend fun plan(shared: List<SharedWorkout>, library: List<Exercise>, done: List<Exercise>, zone: ZoneId): Plan {
-        val matches = mutableMapOf<String, Exercise?>()
+        val matches = shared.flatMap { it.exercises }.groupBy { it.name.lowercase() }
+            .mapValues { (_, same) -> match(same.first().name, same.flatMap { it.sets }, library, done) }
         return Plan(
             shared.map { workout ->
                 PlannedWorkout(
                     shared = workout,
                     exercises = workout.exercises.map { exercise ->
-                        PlannedExercise(exercise, matches.getOrPut(exercise.name.lowercase()) { match(exercise.name, library, done) })
+                        PlannedExercise(exercise, matches[exercise.name.lowercase()])
                     },
                     alreadyImported = workoutRepository.hasWorkoutStartedAt(workout.startedAt.atZone(zone).toInstant()),
                 )
@@ -77,10 +79,18 @@ class WorkoutImporter(
         return Result(plan.toImport.size, sets, created.size)
     }
 
-    private suspend fun match(name: String, library: List<Exercise>, done: List<Exercise>): Exercise? {
+    private suspend fun match(name: String, sets: List<SharedSet>, library: List<Exercise>, done: List<Exercise>): Exercise? {
         library.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { return it }
+        // Only among those logged the same way: the time and distance of a walk would be lost on a lunge.
+        fun List<Exercise>.fitting() = filter { it.canHold(sets) }
         val heard = ExerciseNames.soundAlikeFixed(name, library).ifEmpty { name }
-        return exercises.clearMatch(heard, done) ?: exercises.findMatch(heard, library)
+        return exercises.clearMatch(heard, done.fitting()) ?: exercises.findMatch(heard, library.fitting())
+    }
+
+    private fun Exercise.canHold(sets: List<SharedSet>): Boolean {
+        val hasReps = sets.any { it.reps != null }
+        val hasCardio = sets.any { it.distanceKm != null || it.seconds != null }
+        return if (type == ExerciseType.CARDIO) !hasReps else hasReps || !hasCardio || (isTimed && sets.none { it.distanceKm != null })
     }
 
     /** A new exercise from a name and how its sets were logged; its group and gear guessed from the name. */

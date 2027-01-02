@@ -29,7 +29,7 @@ class ExerciseAssistant(private val model: OnDeviceModel) {
         ExerciseNames.usualVariant(typed, library)?.let { return it }
         ExerciseNames.onlyOneBesidesEquipment(typed, library)?.let { return it }
         ExerciseNames.candidates(typed, library, 1).firstOrNull()
-            ?.takeIf { (exercise, score) -> score >= ExerciseNames.CLOSE_MATCH && ExerciseNames.coversCore(typed, exercise.name) }
+            ?.takeIf { (exercise, score) -> score >= ExerciseNames.CLOSE_MATCH && ExerciseNames.coversAll(typed, exercise) }
             ?.let { return it.first }
         return ExerciseNames.onlyOneCovering(typed, library)
     }

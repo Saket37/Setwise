@@ -70,17 +70,23 @@ object ExerciseNames {
         val typedWords = words(typed)
         val core = typedWords.filter { it !in EQUIPMENT_WORDS }.sorted()
         val gear = typedWords.filter { it in EQUIPMENT_WORDS }.toSet()
-        // All the words first ("cable curl"), then without equipment ("Lat Pulldown (Cable)").
-        val usual = USUAL_VARIANTS[typedWords.sorted()] ?: USUAL_VARIANTS[core] ?: return null
+        // All the words first, its equipment too ("cable curl", "Face Pull (Cable)").
+        USUAL_VARIANTS[typedWords.sorted()]?.let { usual -> return library.firstOrNull { it.name == usual } }
+        // Then without equipment ("Lat Pulldown (Cable)").
+        val usual = USUAL_VARIANTS[core] ?: return null
         val exercise = library.firstOrNull { it.name == usual } ?: return null
         val usualGear = words(exercise.name).filter { it in EQUIPMENT_WORDS }.toSet()
         return exercise.takeIf { gear.isEmpty() || usualGear.isEmpty() || usualGear.any { word -> word in gear } }
     }
 
-    /** Every typed word that isn't equipment is in [name]: nothing that tells them apart is dropped ("preacher"). */
-    fun coversCore(typed: String, name: String): Boolean {
-        val nameWords = words(name).toSet()
-        return words(typed).filter { it !in EQUIPMENT_WORDS }.all { it in nameWords }
+    /**
+     * Nothing typed is left out: every word that isn't equipment is in [exercise]'s name ("preacher"),
+     * and it isn't done with something else ("Standing Calf Raise (Barbell)" isn't the one on a machine).
+     */
+    fun coversAll(typed: String, exercise: Exercise): Boolean {
+        val nameWords = words(exercise.name).toSet()
+        val (gear, core) = words(typed).partition { it in EQUIPMENT_WORDS }
+        return nameWords.containsAll(core) && (gear.isEmpty() || gear.any { it in nameWords + words(exercise.equipment) })
     }
 
     /**
@@ -106,6 +112,7 @@ object ExerciseNames {
             SHORTHAND.values.forEach { addAll(it.split(" ")) }
             addAll(SYNONYMS.keys)
             addAll(SYNONYMS.values)
+            USUAL_VARIANTS.keys.forEach { addAll(it) }
         }
         return rawWords(typed).joinToString(" ") { word ->
             if (word in vocabulary || word.length < 3 || word.any { it.isDigit() }) return@joinToString word
@@ -202,6 +209,20 @@ object ExerciseNames {
         "One-arm Dumbbell Row" to "Single-arm Row (Dumbbell)",
         "Seated Dumbbell Shoulder Press" to "Overhead Press (Dumbbell)",
         "Dumbbell Shoulder Press" to "Overhead Press (Dumbbell)",
+        // Strong's names for what's called something else here.
+        "Running (Treadmill)" to "Treadmill",
+        "Running" to "Outdoor Run",
+        "Walking" to "Outdoor Walk",
+        "Cycling (Indoor)" to "Stationary Bike",
+        "Stair Machine" to "Stair Climber",
+        "Face Pull (Cable)" to "Face Pull (Rope)",
+        "Reverse Fly (Dumbbell)" to "Rear Delt Fly (Dumbbell)",
+        "Reverse Fly (Cable)" to "Rear Delt Fly (Cable)",
+        "Reverse Fly (Machine)" to "Rear Delt Fly (Machine)",
+        "Bent Over One Arm Row (Dumbbell)" to "Single-arm Row (Dumbbell)",
+        "Seated Overhead Press (Dumbbell)" to "Overhead Press (Dumbbell)",
+        "Strict Military Press (Barbell)" to "Overhead Press (Barbell)",
+        "Seated Calf Raise (Plate Loaded)" to "Seated Calf Raise (Machine)",
     ).associate { (said, usual) -> words(said).sorted() to usual }
 
     /** Words that don't tell exercises apart ("Bicep Curl" is a curl). */
