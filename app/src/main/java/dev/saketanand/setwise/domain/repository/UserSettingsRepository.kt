@@ -4,6 +4,7 @@ import dev.saketanand.setwise.domain.model.Sex
 import dev.saketanand.setwise.domain.model.UserSettings
 import dev.saketanand.setwise.domain.model.WeeklyRecap
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 
@@ -13,8 +14,12 @@ interface UserSettingsRepository {
     /** Emits again whenever a setting changes. */
     val settings: Flow<UserSettings>
 
-    /** Null clears it. Values outside [UserSettings.BODY_WEIGHT_RANGE_KG] are rejected (false). */
-    suspend fun setBodyWeightKg(kg: Double?): Boolean
+    /**
+     * Null clears it. Values outside [UserSettings.BODY_WEIGHT_RANGE_KG] are rejected (false).
+     *
+     * @param measuredAt null: now, as it's being typed in.
+     */
+    suspend fun setBodyWeightKg(kg: Double?, measuredAt: Instant? = null): Boolean
 
     /** Blank clears it. */
     suspend fun setName(name: String?)

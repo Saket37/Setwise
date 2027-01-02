@@ -1,6 +1,7 @@
 package dev.saketanand.setwise.domain.model
 
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 
 /** What the user told the app about themselves (onboarding, editable in Settings). All optional. */
@@ -35,6 +36,8 @@ data class UserSettings(
     val restVibrate: Boolean = true,
     /** An ongoing notification while a workout runs (time, sets done; the rest countdown). */
     val workoutNotification: Boolean = true,
+    /** When [bodyWeightKg] was measured, typed in or removed: only a newer one from Health Connect replaces it. Null: before this was kept. */
+    val bodyWeightAt: Instant? = null,
 ) {
     val trainingPlan: TrainingPlan get() = TrainingPlan(trainingDays, noFixedTrainingDays)
 
