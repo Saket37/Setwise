@@ -1,0 +1,37 @@
+package dev.saketanand.setwise.domain.health
+
+import dev.saketanand.setwise.domain.model.WorkoutSession
+
+/** What Health Connect can do for the user. Each has its own switch, and its own permissions. */
+enum class HealthFeature {
+    /** Finished workouts are saved there, for other health apps. */
+    SaveWorkouts,
+}
+
+enum class HealthAvailability {
+    Available,
+
+    /** Android 9–13: the Health Connect app is missing or too old. */
+    NeedsInstall,
+    NotSupported,
+}
+
+/** Health Connect on this phone. Calls throw when it can't be reached, or a permission was taken away. */
+interface HealthStore {
+
+    fun availability(): HealthAvailability
+
+    /** The Android permissions to ask for. */
+    fun permissionsFor(feature: HealthFeature): Set<String>
+
+    /** The features whose permissions are granted right now: they can be taken away at any time. */
+    suspend fun allowed(): Set<HealthFeature>
+
+    /** Adds the workout, or replaces the one saved before with the same [WorkoutToSave.recordId]. */
+    suspend fun save(workout: WorkoutToSave)
+
+    suspend fun delete(recordId: String)
+}
+
+/** @param version higher than the last time this record was saved, or Health Connect ignores it. */
+data class WorkoutToSave(val recordId: String, val version: Long, val session: WorkoutSession)
