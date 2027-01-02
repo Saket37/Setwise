@@ -1,6 +1,7 @@
 package dev.saketanand.setwise.ui.body
 
 import android.util.Log
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.saketanand.setwise.domain.ai.BodyReportReader
@@ -21,10 +22,13 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 
 /**
  * Screen: [BodyScreenRoot]. Body checks over time: typed in, or read from a report photo
@@ -35,11 +39,12 @@ class BodyViewModel(
     private val userSettings: UserSettingsRepository,
     private val reportReader: BodyReportReader,
     private val dateProvider: DateProvider,
+    private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
     private data class Screen(val isReading: Boolean = false, val readFailed: Boolean = false, val editor: BodyEditor? = null)
 
-    private val screen = MutableStateFlow(Screen())
+    private val screen = MutableStateFlow(Screen(editor = savedEditor()))
 
     val state: StateFlow<BodyUiState> = combine(bodyRepository.observeMeasurements(), userSettings.settings, screen) { history, settings, screen ->
         fun <T> newest(value: (BodyMeasurement) -> T?) = history.firstNotNullOfOrNull(value)
@@ -68,6 +73,17 @@ class BodyViewModel(
             emit(BodyUiState(isLoading = false))
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BodyUiState())
+
+    init {
+        // The open sheet outlives the app being closed in the background; its text fields keep themselves.
+        viewModelScope.launch {
+            screen.map { it.editor }.distinctUntilChanged().collect { savedStateHandle[KEY_EDITOR] = it?.let(Json::encodeToString) }
+        }
+    }
+
+    /** Null if there's none, or it's from another version of the app that wrote it differently. */
+    private fun savedEditor(): BodyEditor? =
+        savedStateHandle.get<String>(KEY_EDITOR)?.let { saved -> runCatching { Json.decodeFromString<BodyEditor>(saved) }.getOrNull() }
 
     /** The Progress card: the last 3 months (design 15). */
     private fun recentProgress(history: List<BodyMeasurement>): RecentProgress? {
@@ -189,5 +205,6 @@ class BodyViewModel(
 
     private companion object {
         const val TAG = "BodyViewModel"
+        const val KEY_EDITOR = "editor"
     }
 }
