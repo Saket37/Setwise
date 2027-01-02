@@ -239,7 +239,10 @@ class QuickLogInterpreterTest {
         assertEquals("65" to null, unread("bench same as last time but 65"))
         assertEquals("outside" to null, unread("treadmill 30 min outside"))
         // Numbers before the first set too.
-        assertEquals("60" to null, unread("bench 60kg 3x8"))
+        assertEquals("60" to null, unread("bench 60 3x8"))
+        // A dash or a plus says nothing.
+        assertEquals(null to "row 3x5 at 100", unread("bench 3x8 at 60 - row 3x5 at 100"))
+        assertEquals(null to "row 3x5 at 100", unread("bench 3x8 at 60 + row 3x5 at 100"))
         assertEquals("45 10 min" to null, unread("45 bench 3x8 in 10 min"))
         assertEquals("zercher squat" to null, unread("bench 3x8 at 60, zercher squat 3x5 at 80")) // not in the library: said, and its sets show
         assertEquals("felt easy" to "row 3x5 at 100", unread("bench 3x8 at 60 felt easy, row 3x5 at 100"))

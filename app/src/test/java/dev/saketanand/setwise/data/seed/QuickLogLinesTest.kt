@@ -140,6 +140,11 @@ class QuickLogLinesTest {
         assertEquals("squat 3x5 at 100", next("bench 3x8 at 60, 55 for 10 squat 3x5 at 100"))
         assertEquals("dips 12", next("pull ups 10, 8 dips 12"))
         assertEquals("bike 5 km", next("plank 45s, 1 min then bike 5 km"))
+        assertEquals("bike 5 km", next("bench 3x8 at 60, rest 2 min, bike 5 km"))
+        assertEquals("run 5 km", next("bench 3x8 at 60 in 10 min, run 5 km"))
+        assertEquals("bike level 8", next("pull ups 10, 8 in 5 min, bike level 8"))
+        assertEquals("squat 3x5 100kg", next("bench 60kg 3x8, squat 3x5 100kg"))
+        assertEquals("squat 100kg x 5", next("bench 60kg x 8, squat 100kg x 5"))
         assertEquals("clean and press 3x5 at 40", next("bench 3x8 at 37,5 clean and press 3x5 at 40"))
         // The values before the name are its own, so the next ones aren't.
         assertEquals(null, next("bench 3x8 at 60, 30 min treadmill, 20 min bike"))

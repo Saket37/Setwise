@@ -70,7 +70,7 @@ internal class QuickLogSplitter(private val library: List<Exercise>, private val
         val before = first.cardio ?: return false
         val after = next.cardio ?: return false
         val phrase = next.exercisePhrase?.takeIf { exerciseOf(it)?.type == ExerciseType.CARDIO } ?: return false
-        val name = first.exercisePhrase ?: first.leftover.joinToString(" ").ifEmpty { return true }
+        val name = first.exercisePhrase ?: first.leftover.joinToString(" ").ifEmpty { return !(line.endsAPart() && first.sets.isNotEmpty()) }
         return !isItsOwn(first, exerciseOf(name), line, phrase) && !before.saysSameAs(after)
     }
 
@@ -82,8 +82,8 @@ internal class QuickLogSplitter(private val library: List<Exercise>, private val
             val saysHow = named.isTreadmill && next.split(" ").all { it in MOVING }
             !saysWhere && !saysHow
         }
-        // "plank 2 min, bike 5 km", but "plank 3x45s 30 min treadmill 6%".
-        else -> named.isTimed && (line.endsAPart() || (first.sets.isEmpty() && first.replaced.isEmpty()))
+        // "bench 3x8, rest 2 min, bike 5 km" and "plank 2 min bike 5 km", but "plank 3x45s 30 min treadmill 6%".
+        else -> line.endsAPart() || (named.isTimed && first.sets.isEmpty() && first.replaced.isEmpty())
     }
 
     /** "treadmill 30 min, incline 6": the treadmill's, not an incline push-up. */
