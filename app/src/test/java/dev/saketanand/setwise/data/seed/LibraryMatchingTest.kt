@@ -199,6 +199,17 @@ class LibraryMatchingTest {
         assertEquals("Lat Pulldown (Wide Grip)", matched("lat pulldown", today = emptyList(), earlier = bothGrips)) // the usual one
         assertEquals("Seated Cable Row (Wide Bar)", matched("seated row", today = listOf("Seated Cable Row (Wide Bar)")))
         assertEquals("Seated Row (Machine)", matched("seated row machine", today = listOf("Seated Cable Row (Wide Bar)")))
+        // Not when they name another attachment than it has.
+        val vBar = listOf("Triceps Pushdown (Cable - V-Bar)")
+        val straightBar = "Triceps Pushdown (Cable - Straight Bar)"
+        assertEquals(straightBar, matched("triceps pushdown straight bar", today = vBar))
+        assertEquals(straightBar, matched("triceps pushdown straight bar", today = vBar, earlier = listOf(straightBar)))
+        assertEquals("Triceps Pushdown (Cable - V-Bar)", matched("triceps pushdown", today = vBar, earlier = listOf(straightBar)))
+        assertEquals("Triceps Pushdown (Cable - V-Bar)", matched("triceps pushdown v bar", today = emptyList(), earlier = listOf(straightBar) + vBar))
+        assertEquals("Bicep Curl (Barbell)", matched("straight bar curl", today = listOf("Bicep Curl (EZ Bar)")))
+        assertEquals("Bicep Curl (Cable - Straight Bar)", matched("cable curl bar", today = listOf("Bicep Curl (Cable - Rope)")))
+        // One that doesn't say its attachment may have any.
+        assertEquals("Lat Pulldown (Close Grip)", matched("lat pulldown bar", today = listOf("Lat Pulldown (Close Grip)")))
         // But an exercise's own name isn't another one that merely has its words.
         assertEquals("Chest Fly (Dumbbell)", matched("chest fly", today = emptyList(), earlier = listOf("Incline Chest Fly (Cable)")))
         assertEquals("Bench Press (Barbell)", matched("bench press", today = listOf("Incline Bench Press (Barbell)")))

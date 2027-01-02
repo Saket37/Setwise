@@ -239,10 +239,15 @@ private fun withoutEquipment(name: String) = ExerciseNames.words(name).filter { 
 
 /**
  * [typed] is this exercise without saying which variant: "lat pulldown" for Lat Pulldown (Close
- * Grip), "chest fly" for Chest Fly (Dumbbell). Not if it's done with something else.
+ * Grip), "chest fly" for Chest Fly (Dumbbell). Not if it's done with something else, or another
+ * attachment is named: "straight bar pushdown" isn't the V-bar one.
  */
-fun Exercise.isVariantOf(typed: String): Boolean =
-    withoutEquipment(name.substringBefore(" (")) == withoutEquipment(typed) && isDoneWith(ExerciseNames.words(typed).filter { it in EQUIPMENT_WORDS })
+fun Exercise.isVariantOf(typed: String): Boolean {
+    val gear = ExerciseNames.words(typed).filter { it in EQUIPMENT_WORDS }
+    val own = ExerciseNames.words(name)
+    val fitsAttachment = own.none { it in ATTACHMENT_WORDS } || own.containsAll(gear.filter { it in ATTACHMENT_WORDS })
+    return withoutEquipment(name.substringBefore(" (")) == withoutEquipment(typed) && isDoneWith(gear) && fitsAttachment
+}
 
 /** One word, or only equipment, could mean any exercise that has it ("curl", "barbell row"). */
 fun isOneWord(typed: String): Boolean = withoutEquipment(typed).size <= 1
