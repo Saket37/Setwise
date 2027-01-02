@@ -4,13 +4,19 @@ import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.request.ReadRecordsRequest
+import androidx.health.connect.client.time.TimeRangeFilter
 import dev.saketanand.setwise.domain.health.HealthAvailability
 import dev.saketanand.setwise.domain.health.HealthFeature
 import dev.saketanand.setwise.domain.health.HealthStore
+import dev.saketanand.setwise.domain.health.HeartRateReading
 import dev.saketanand.setwise.domain.health.WorkoutToSave
 import dev.saketanand.setwise.util.DateProvider
+import java.time.Duration
+import java.time.Instant
 
 /** [HealthStore] on Android's Health Connect. */
 class HealthConnectStore(
@@ -31,6 +37,7 @@ class HealthConnectStore(
             HealthPermission.getWritePermission(ExerciseSessionRecord::class),
             HealthPermission.getWritePermission(TotalCaloriesBurnedRecord::class),
         )
+        HealthFeature.HeartRate -> setOf(HealthPermission.getReadPermission(HeartRateRecord::class))
     }
 
     override suspend fun allowed(): Set<HealthFeature> {
@@ -50,5 +57,28 @@ class HealthConnectStore(
         val client = connect()
         client.deleteRecords(ExerciseSessionRecord::class, emptyList(), listOf(recordId))
         client.deleteRecords(TotalCaloriesBurnedRecord::class, emptyList(), listOf(caloriesId(recordId)))
+    }
+
+    override suspend fun heartRate(from: Instant, to: Instant): List<List<HeartRateReading>> {
+        val client = connect()
+        // Health Connect goes by when a record starts, and one can hold a watch's whole session:
+        // started before the workout, none of it would be found.
+        val range = TimeRangeFilter.between(from - LONGEST_RECORD, to)
+        val records = mutableListOf<HeartRateRecord>()
+        var page: String? = null
+        do {
+            val response = client.readRecords(ReadRecordsRequest(HeartRateRecord::class, range, pageToken = page))
+            records += response.records
+            page = response.pageToken
+        } while (!page.isNullOrEmpty())
+        // The same heartbeats can be there twice, from a watch and from the app it's paired with.
+        return records.groupBy { it.metadata.dataOrigin.packageName to it.metadata.device?.model }.values.map { source ->
+            source.flatMap { it.samples }.filter { it.time >= from && it.time < to }.map { HeartRateReading(it.time, it.beatsPerMinute.toInt()) }
+        }.filter { it.isNotEmpty() }
+    }
+
+    private companion object {
+        /** How long before the workout a watch's session may have begun. */
+        val LONGEST_RECORD: Duration = Duration.ofHours(6)
     }
 }

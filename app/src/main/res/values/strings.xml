@@ -386,7 +386,7 @@
     <string name="settings_connected_apps">Connected apps</string>
     <string name="health_connect" translatable="false">Health Connect</string>
     <string name="health_connect_detail">Shares data with Fitbit, Pixel Watch, Samsung Health and other health apps</string>
-    <string name="health_connect_install_detail">Install or update Health Connect to share your workouts.</string>
+    <string name="health_connect_install_detail">Install or update Health Connect to share your workouts, and to use your heart rate from other apps.</string>
     <string name="health_connect_unsupported_detail">It needs Android 9 or later, and doesn\'t work in a work profile.</string>
     <string name="health_connect_on">On</string>
     <string name="health_connect_off">Off</string>
@@ -395,17 +395,23 @@
     <string name="health_connect_cant_open">Couldn\'t open Health Connect</string>
     <string name="health_save_workouts">Save workouts</string>
     <string name="health_save_workouts_detail">Sessions, exercises and calories, from today on</string>
+    <string name="health_heart_rate">Heart rate for calories</string>
+    <string name="health_heart_rate_detail">More accurate when you wear a watch</string>
+    <string name="health_heart_rate_needs_profile">Add your age, sex and body weight above, so this can work</string>
     <string name="health_blocked">No longer allowed in Health Connect. Turn it on to allow it again.</string>
     <string name="health_not_allowed_title">Not allowed yet</string>
     <string name="health_not_allowed_save_workouts">To save your workouts, allow Setwise to write both exercise and total calories burned in Health Connect.</string>
+    <string name="health_not_allowed_heart_rate">To work out calories from your heart rate, allow Setwise to read it in Health Connect.</string>
     <string name="health_open">Open Health Connect</string>
     <!-- Opened from Health Connect: what Setwise does with health data -->
     <string name="health_privacy_title">Your health data</string>
     <string name="health_privacy_intro">Setwise uses Health Connect only for what you turn on in Settings.</string>
     <string name="health_privacy_writes_title">What it saves</string>
     <string name="health_privacy_writes">Your finished workouts: their times, exercises, sets and estimated calories. If you edit or delete a workout in Setwise, it changes in Health Connect too.</string>
+    <string name="health_privacy_heart_rate_title">Your heart rate</string>
+    <string name="health_privacy_heart_rate">Read for the time of a workout, to work out its calories. Setwise keeps the calories, not the heart rate.</string>
     <string name="health_privacy_stays_title">Where it goes</string>
-    <string name="health_privacy_stays">Setwise has no servers. Your workouts stay on this phone and in Health Connect, and in the backups you or Android make. They\'re never sold or used for ads.</string>
+    <string name="health_privacy_stays">Setwise has no servers. What it reads stays on this phone, and in the backups you or Android make of it. It\'s never sold or used for ads.</string>
     <string name="health_privacy_stop_title">Changing your mind</string>
     <string name="health_privacy_stop">Turn a switch off in Setwise\'s Settings, or remove its access in Health Connect. There you can also delete everything Setwise saved.</string>
     <!-- Progression (workout hint, exercise detail) -->

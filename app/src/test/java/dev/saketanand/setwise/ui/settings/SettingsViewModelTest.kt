@@ -74,7 +74,7 @@ class SettingsViewModelTest {
     private val workouts = object : StubWorkoutRepository() {
         override fun observeFinishedStamps() = finished
     }
-    private val healthSync = HealthSync(health, healthPreferences, workouts, FixedDates)
+    private val healthSync = HealthSync(health, healthPreferences, workouts, settings, NoBody, FixedDates)
     private val switches = HealthSwitches(health, healthPreferences, healthSync, FixedDates)
 
     private fun TestScope.viewModel(): SettingsViewModel {
@@ -151,11 +151,11 @@ class SettingsViewModelTest {
     @Test
     fun `refusing says what's needed, and leaves the switch off`() = runTest(dispatcher) {
         val vm = viewModel()
-        vm.onAction(SettingsAction.OnHealthSwitch(HealthFeature.SaveWorkouts, on = true))
+        vm.onAction(SettingsAction.OnHealthSwitch(HealthFeature.HeartRate, on = true))
 
-        vm.onAction(SettingsAction.OnHealthPermissionsAnswered(HealthFeature.SaveWorkouts))
+        vm.onAction(SettingsAction.OnHealthPermissionsAnswered(HealthFeature.HeartRate))
 
-        assertEquals(SettingsEditor.HealthNotAllowed(HealthFeature.SaveWorkouts), vm.state.value.editor)
+        assertEquals(SettingsEditor.HealthNotAllowed(HealthFeature.HeartRate), vm.state.value.editor)
         assertEquals(emptySet<HealthFeature>(), healthPreferences.settings.value.on)
         vm.onAction(SettingsAction.OnDismissEditor)
         assertNull(vm.state.value.editor)
@@ -168,10 +168,10 @@ class SettingsViewModelTest {
         HealthFeature.entries.forEach { vm.onAction(SettingsAction.OnHealthSwitch(it, on = true)) }
         assertEquals(HealthFeature.entries.toSet(), vm.state.value.health.active)
 
-        health.allowed = emptySet()
+        health.allowed = setOf(HealthFeature.SaveWorkouts)
         vm.onAction(SettingsAction.OnScreenResumed)
-        assertEquals(emptySet<HealthFeature>(), vm.state.value.health.active)
-        assertEquals(setOf(HealthFeature.SaveWorkouts), vm.state.value.health.blocked)
+        assertEquals(setOf(HealthFeature.SaveWorkouts), vm.state.value.health.active)
+        assertEquals(setOf(HealthFeature.HeartRate), vm.state.value.health.blocked)
 
         health.allowed = HealthFeature.entries.toSet()
         vm.onAction(SettingsAction.OnScreenResumed)
@@ -194,7 +194,7 @@ class SettingsViewModelTest {
     @Test
     fun `Health Connect missing or not answering leaves the rest of Settings working`() = runTest(dispatcher) {
         health.failure = IllegalStateException("updating")
-        healthPreferences.setOn(HealthFeature.SaveWorkouts, true)
+        healthPreferences.setOn(HealthFeature.HeartRate, true)
         val vm = viewModel()
         assertNull(vm.state.value.health.availability) // not checked yet
         vm.onAction(SettingsAction.OnScreenResumed)
@@ -205,6 +205,17 @@ class SettingsViewModelTest {
         vm.onAction(SettingsAction.OnScreenResumed)
         assertEquals(HealthAvailability.NeedsInstall, vm.state.value.health.availability)
         assertEquals(emptySet<HealthFeature>(), vm.state.value.health.active)
+    }
+
+    @Test
+    fun `calories from heart rate say what the profile lacks`() = runTest(dispatcher) {
+        val vm = viewModel()
+        assertTrue(vm.state.value.health.isProfileIncomplete) // only the weight so far
+
+        settings.setSex(Sex.Female)
+        settings.setAge(30, LocalDate.of(2026, 10, 3))
+
+        assertFalse(vm.state.value.health.isProfileIncomplete)
     }
 
     @Test

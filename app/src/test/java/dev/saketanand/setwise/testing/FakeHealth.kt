@@ -5,6 +5,7 @@ import dev.saketanand.setwise.domain.health.HealthFeature
 import dev.saketanand.setwise.domain.health.HealthPreferences
 import dev.saketanand.setwise.domain.health.HealthSettings
 import dev.saketanand.setwise.domain.health.HealthStore
+import dev.saketanand.setwise.domain.health.HeartRateReading
 import dev.saketanand.setwise.domain.health.SavedWorkout
 import dev.saketanand.setwise.domain.health.WorkoutToSave
 import java.time.Instant
@@ -17,6 +18,7 @@ class FakeHealthStore(
     var allowed: Set<HealthFeature> = HealthFeature.entries.toSet(),
 ) : HealthStore {
     val workouts = mutableMapOf<String, WorkoutToSave>()
+    var heartRate: List<List<HeartRateReading>> = emptyList()
 
     /** Thrown by the next calls, e.g. Health Connect updating itself. */
     var failure: Exception? = null
@@ -25,6 +27,7 @@ class FakeHealthStore(
     var refusedId: Long? = null
     var refusesDeletions = false
     var saves = 0
+    var heartRateReads = 0
 
     override fun availability() = availability
     override fun permissionsFor(feature: HealthFeature) = setOf("allow ${feature.name}")
@@ -41,6 +44,12 @@ class FakeHealthStore(
         check(HealthFeature.SaveWorkouts)
         check(!refusesDeletions) { "refused" }
         workouts.remove(recordId)
+    }
+
+    override suspend fun heartRate(from: Instant, to: Instant): List<List<HeartRateReading>> {
+        check(HealthFeature.HeartRate)
+        heartRateReads++
+        return heartRate.map { source -> source.filter { it.at >= from && it.at < to } }
     }
 
     private fun check(feature: HealthFeature) {

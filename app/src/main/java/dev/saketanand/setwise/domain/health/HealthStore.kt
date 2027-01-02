@@ -7,6 +7,9 @@ import java.time.Instant
 enum class HealthFeature {
     /** Finished workouts are saved there, for other health apps. */
     SaveWorkouts,
+
+    /** A watch's heart rate during a workout gives its calories. */
+    HeartRate,
 }
 
 enum class HealthAvailability {
@@ -32,6 +35,9 @@ interface HealthStore {
     suspend fun save(workout: WorkoutToSave)
 
     suspend fun delete(recordId: String)
+
+    /** Readings between the two times, a list for each app or device that recorded them. */
+    suspend fun heartRate(from: Instant, to: Instant): List<List<HeartRateReading>>
 }
 
 /** @param version higher than the last time this record was saved, or Health Connect ignores it. */

@@ -3,8 +3,11 @@ package dev.saketanand.setwise.data.health
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ExerciseSegment
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.records.metadata.Device
+import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.testing.FakeHealthConnectClient
 import androidx.health.connect.client.testing.FakePermissionController
@@ -188,6 +191,39 @@ class HealthConnectStoreTest {
         assertEquals(setOf(HealthFeature.SaveWorkouts), store.allowed())
     }
 
+    @Test
+    fun `heart rate comes a list for each device, over many pages`() = runTest {
+        val watch = Metadata.autoRecorded(Device(Device.TYPE_WATCH, model = "Watch"))
+        val strap = Metadata.autoRecorded(Device(Device.TYPE_CHEST_STRAP, model = "Strap"))
+        client.insertRecords(
+            (0 until 1_500).map { heartRate(it * 2L, 120, watch) } + heartRate(30, 125, strap) + heartRate(9_000, 90, watch),
+        )
+
+        val sources = store.heartRate(start, start.plusSeconds(3_600))
+
+        assertEquals(listOf(1, 1_500), sources.map { it.size }.sorted())
+        assertEquals(setOf(125), sources.single { it.size == 1 }.map { it.bpm }.toSet())
+    }
+
+    @Test
+    fun `a recording that began before the workout counts from the workout's start`() = runTest {
+        val watch = Metadata.autoRecorded(Device(Device.TYPE_WATCH, model = "Watch"))
+        val end = start.plusSeconds(3_600)
+        // (One that also ends after the workout is read too, but not by this fake.)
+        val samples = (-5L..59L).map { HeartRateRecord.Sample(start.plusSeconds(it * 60), 100 + it) }
+        client.insertRecords(
+            listOf(
+                HeartRateRecord(samples.first().time, null, samples.last().time.plusSeconds(1), null, samples, watch),
+                heartRate(-600, 90, Metadata.autoRecorded(Device(Device.TYPE_CHEST_STRAP, model = "Taken off before"))),
+            ),
+        )
+
+        val readings = store.heartRate(start, end).single()
+
+        assertEquals(start to end.minusSeconds(60), readings.first().at to readings.last().at)
+        assertEquals(60, readings.size)
+    }
+
     private var clock = 1L
 
     private val push by lazy {
@@ -205,6 +241,11 @@ class HealthConnectStoreTest {
     }
 
     private fun segment(from: Long, to: Long, type: Int, reps: Int) = ExerciseSegment(start.plusSeconds(from), start.plusSeconds(to), type, reps)
+
+    private fun heartRate(at: Long, bpm: Long, metadata: Metadata): HeartRateRecord {
+        val time = start.plusSeconds(at)
+        return HeartRateRecord(time, null, time.plusSeconds(1), null, listOf(HeartRateRecord.Sample(time, bpm)), metadata)
+    }
 
     private suspend fun <T : Record> all(type: KClass<T>): List<T> =
         client.readRecords(ReadRecordsRequest(type, TimeRangeFilter.after(Instant.EPOCH))).records
