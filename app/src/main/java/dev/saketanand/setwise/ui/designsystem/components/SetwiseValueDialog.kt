@@ -16,8 +16,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import dev.saketanand.setwise.R
@@ -44,14 +46,22 @@ fun SetwiseValueDialog(
     errorMessage: String? = null,
     onRemove: (() -> Unit)? = null,
 ) {
-    val text = rememberTextFieldState(current)
+    // Opens with the old value selected: typing replaces it.
+    val text = rememberTextFieldState(current, TextRange(0, current.length))
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
+            val focusRequester = rememberFocusOnOpen()
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (kind == ValueKind.Text) {
-                    SetwiseInputBar(state = text, placeholder = placeholder.ifEmpty { title }, onSubmit = { onSave(text.text.toString()) })
+                    SetwiseInputBar(
+                        state = text,
+                        placeholder = placeholder.ifEmpty { title },
+                        onSubmit = { onSave(text.text.toString()) },
+                        focusRequester = focusRequester,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    )
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         SetwiseNumberField(
@@ -64,7 +74,7 @@ fun SetwiseValueDialog(
                             maxLength = 5,
                             textStyle = MaterialTheme.typography.headlineMedium,
                             minHeight = 56.dp,
-                            modifier = Modifier.width(120.dp),
+                            modifier = Modifier.width(120.dp).focusRequester(focusRequester),
                         )
                         unit?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
@@ -102,6 +112,7 @@ fun <T> SetwiseChoiceDialog(
                             .heightIn(min = 48.dp)
                             .selectable(selected = value == selected, role = Role.RadioButton, onClick = { onSelect(value) }),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         RadioButton(selected = value == selected, onClick = null)
                         Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
