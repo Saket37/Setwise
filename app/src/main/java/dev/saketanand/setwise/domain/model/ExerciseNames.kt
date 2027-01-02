@@ -238,10 +238,14 @@ private val EQUIPMENT_WORDS = setOf("barbell", "dumbbell", "machine", "cable", "
 private fun withoutEquipment(name: String) = ExerciseNames.words(name).filter { it !in EQUIPMENT_WORDS }.sorted()
 
 /**
- * [typed] is this exercise's own name, with or without what it's done with: "chest fly" for Chest
- * Fly (Dumbbell). One word never is: "squat" and "curl" could be any of them.
+ * [typed] is this exercise without saying which variant: "lat pulldown" for Lat Pulldown (Close
+ * Grip), "chest fly" for Chest Fly (Dumbbell). Not if it's done with something else.
  */
-fun Exercise.isCalled(typed: String): Boolean = withoutEquipment(typed).let { it.size > 1 && it == withoutEquipment(name) }
+fun Exercise.isVariantOf(typed: String): Boolean =
+    withoutEquipment(name.substringBefore(" (")) == withoutEquipment(typed) && isDoneWith(ExerciseNames.words(typed).filter { it in EQUIPMENT_WORDS })
+
+/** One word, or only equipment, could mean any exercise that has it ("curl", "barbell row"). */
+fun isOneWord(typed: String): Boolean = withoutEquipment(typed).size <= 1
 
 /**
  * What's typed it's done with is in its name or is its equipment: "(Machine)" isn't the bodyweight
