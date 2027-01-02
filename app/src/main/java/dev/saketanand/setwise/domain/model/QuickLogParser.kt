@@ -15,6 +15,12 @@ data class QuickLogParse(
     val leftover: List<String> = emptyList(),
     /** Whole numbers on their own, read as nothing ("pull ups 10, 8, 6"). */
     val bare: List<Int> = emptyList(),
+    /** What sets don't say, in the line's order: [leftover], and "10 min" or "5 km". */
+    val notInSets: List<String> = leftover,
+    /** What a cardio entry doesn't say: [leftover], sets, and [replaced] values. */
+    val notInCardio: List<String> = leftover,
+    /** Cardio values given again later: the "5 min" of "5 min warm up, 20 min". */
+    val replaced: List<String> = emptyList(),
 ) {
     val hasNumbers: Boolean get() = hasSomething || bare.isNotEmpty()
     val hasSomething: Boolean get() = sets.isNotEmpty() || cardio != null || sameAsLastTime
@@ -37,14 +43,14 @@ object QuickLogParser {
     private fun repsList(text: String): List<Int>? =
         text.trim().split(" ").map { it.toInt() }.takeIf { reps -> reps.all { it in 1..MAX_REPS } }
 
-    /** @param readsCardio false: "30 min" is left over too, for what a lift's sets don't say. */
     // One ordered pass of patterns (the order decides which reading wins); splitting it would scatter that order.
     @Suppress("LongMethod", "CyclomaticComplexMethod")
-    fun parse(text: String, readsCardio: Boolean = true): QuickLogParse {
+    fun parse(text: String): QuickLogParse {
         var rest = " " + normalize(text) + " "
-        val found = mutableListOf<Pair<Int, List<SetFact>>>() // position → sets, to keep their order
+        val found = mutableListOf<Read<List<SetFact>>>()
+        val cardioRead = mutableListOf<Read<Regex>>()
         var cardio = CardioValues(durationSec = null)
-        var same = false
+        var sameAt: Int? = null
         var lastSetAt: Int? = null // "last one": what follows changes the final set
 
         fun take(regex: Regex, handle: (MatchResult) -> Boolean) {
@@ -57,8 +63,13 @@ object QuickLogParser {
             if (weight != null && weight !in 0.0..MAX_KG) return false
             if (reps != null && reps !in 1..MAX_REPS) return false
             if (seconds != null && seconds !in 1..MAX_SECONDS) return false
-            found += match.range.first to List(count) { SetFact(weight, reps, seconds) }
+            found += Read(match.range.first, match.value, List(count) { SetFact(weight, reps, seconds) })
             return true
+        }
+        fun cardio(regex: Regex, read: (MatchResult) -> CardioValues) = take(regex) {
+            cardioRead += Read(it.range.first, it.value, regex)
+            cardio = read(it)
+            true
         }
         fun num(match: MatchResult, group: Int) = match.groups[group]?.value?.toDouble()
         fun int(match: MatchResult, group: Int) = match.groups[group]?.value?.toIntOrNull()
@@ -66,16 +77,14 @@ object QuickLogParser {
         // "3 sets of bench at 15 reps": the count comes before the exercise, the set after it.
         var leadingCount: Int? = null
         take(LEADING_COUNT) { m -> m.range.first <= 1 && (int(m, 1) ?: 0) in 1..MAX_SETS && run { leadingCount = int(m, 1); true } }
-        take(SAME) { same = true; true }
+        take(SAME) { sameAt = sameAt ?: it.range.first; true }
         take(LAST_SET) { lastSetAt = lastSetAt ?: it.range.first; true }
         // Cardio first: "km/h" before "km", "min" before plain numbers.
-        if (readsCardio) {
-            take(SPEED) { cardio = cardio.copy(speedMinKmh = num(it, 1), speedMaxKmh = num(it, 1)); true }
-            take(DISTANCE) { cardio = cardio.copy(distanceKm = num(it, 1)); true }
-            take(MINUTES) { cardio = cardio.copy(durationSec = ((num(it, 1) ?: 0.0) * 60).toInt()); true }
-            take(INCLINE) { cardio = cardio.copy(inclinePct = num(it, 1)); true }
-            take(LEVEL) { cardio = cardio.copy(level = int(it, 1)); true }
-        }
+        cardio(SPEED) { cardio.copy(speedMinKmh = num(it, 1), speedMaxKmh = num(it, 1)) }
+        cardio(DISTANCE) { cardio.copy(distanceKm = num(it, 1)) }
+        cardio(MINUTES) { cardio.copy(durationSec = ((num(it, 1) ?: 0.0) * SECONDS_PER_MINUTE).toInt() + (int(it, 2) ?: 0)) }
+        cardio(INCLINE) { cardio.copy(inclinePct = num(it, 1)) }
+        cardio(LEVEL) { cardio.copy(level = int(it, 1)) }
         // Sets: the forms with the most numbers first.
         take(SETS_OF) { m ->
             val reps = int(m, 2)
@@ -84,7 +93,7 @@ object QuickLogParser {
         }
         // "40 for 6 x 3" before the plain "a x b" forms read "6 x 3" as sets × reps.
         // "100kg 5,5,5", "80 kg x 8, 8, 7", "22kg - 10, 9, 8": one weight, then each set's reps.
-        take(WEIGHT_THEN_REPS) { m -> repsList(m.groupValues[2])?.also { found += m.range.first to it.map { r -> SetFact(num(m, 1), r, null) } } != null }
+        take(WEIGHT_THEN_REPS) { m -> repsList(m.groupValues[2])?.also { found += Read(m.range.first, m.value, it.map { r -> SetFact(num(m, 1), r, null) }) } != null }
         take(WEIGHT_FOR_REPS) { m ->
             val count = int(m, 3) ?: int(m, 4) ?: int(m, 5) ?: if (m.groups[6] != null) 2 else 1
             sets(m, count, num(m, 1), int(m, 2), null)
@@ -100,6 +109,7 @@ object QuickLogParser {
         }
         take(REPS_AT_WEIGHT) { sets(it, 1, num(it, 2), int(it, 1), null) }
         take(WEIGHT_KG_REPS) { sets(it, int(it, 3) ?: 1, num(it, 1), int(it, 2), null) }
+        take(SECONDS_X_SETS) { sets(it, int(it, 2) ?: 0, null, null, int(it, 1)) } // before "x3" is 3 reps
         take(X_REPS) { sets(it, 1, null, int(it, 1), null) }
         // "45 seconds, three times", "20 reps twice".
         take(SECONDS) { sets(it, int(it, 2) ?: if (it.groups[3] != null) 2 else 1, null, null, int(it, 1)) }
@@ -108,29 +118,44 @@ object QuickLogParser {
         // "last one at 37.5": a weight alone only changes the final set.
         take(WEIGHT_ONLY) { m -> lastSetAt?.let { m.range.first > it } == true && sets(m, 1, num(m, 1), null, null) }
 
-        val words = rest.trim().split(Regex("\\s+")).filter { it.isNotEmpty() && it !in FILLER }
+        val words = WORDS.findAll(rest).map { Read(it.range.first, it.value, Unit) }.filter { it.text !in FILLER }.toList()
         // The exercise: the words before the first thing read (or all words if nothing was).
-        val firstRead = (found.map { it.first } + listOfNotNull(firstIndexOf(text, cardio, same))).minOrNull()
-        val leading = if (firstRead == null) words else rest.substring(0, firstRead).trim().split(Regex("\\s+")).filter { it.isNotEmpty() && it !in FILLER }
-        val phrase = leading.filter { word -> word.any { it.isLetter() } }.joinToString(" ").ifEmpty { null }
-        val leftover = words.drop(leading.size).filter { it !in FILLER }.toMutableList()
-        val ordered = found.sortedBy { it.first }
+        val firstRead = (found.map { it.at } + cardioRead.map { it.at } + listOfNotNull(sameAt)).minOrNull()
+        val (leading, after) = words.partition { firstRead == null || it.at < firstRead }
+        val phrase = leading.filter { word -> word.text.any { it.isLetter() } }.joinToString(" ") { it.text }.ifEmpty { null }
+        val numbersBefore = if (firstRead == null) emptyList() else leading.filter { word -> word.text.none { it.isLetter() } && word.text.any { it.isDigit() } }
+        val ordered = found.sortedBy { it.at }
         val changed = lastSetAt?.let { at ->
-            changeLastSet(ordered.filter { it.first < at }.flatMap { it.second }, ordered.filter { it.first > at }.flatMap { it.second })
+            changeLastSet(ordered.filter { it.at < at }.flatMap { it.value }, ordered.filter { it.at > at }.flatMap { it.value })
         }
-        val read = changed ?: ordered.flatMap { it.second }.filter { it.reps != null || it.seconds != null }
+        val read = changed ?: ordered.flatMap { it.value }.filter { it.reps != null || it.seconds != null }
         val sets = leadingCount?.let { count -> read.singleOrNull()?.let { set -> List(count) { set } } } ?: read
         // A "last one" that couldn't be applied stays for the model.
-        if (lastSetAt != null && changed == null) leftover += "last"
+        val last = if (lastSetAt != null && changed == null) listOf(Read(rest.length, "last", Unit)) else emptyList()
+        val leftover = numbersBefore + after + last
+        // Of each kind of value, the last one counts.
+        val replaced = cardioRead.groupBy { it.value }.flatMap { (_, same) -> same.dropLast(1) }
+        fun inOrder(parts: List<Read<*>>) = parts.sortedBy { it.at }.map { it.text }
         return QuickLogParse(
             exercisePhrase = phrase,
-            bare = words.mapNotNull { word -> word.takeIf { w -> w.all { it.isDigit() } }?.toIntOrNull() },
+            bare = words.mapNotNull { word -> word.text.takeIf { w -> w.all { it.isDigit() } }?.toIntOrNull() },
             sets = sets,
             cardio = cardio.takeUnless { it.isEmpty },
-            sameAsLastTime = same,
-            leftover = leftover,
+            sameAsLastTime = sameAt != null,
+            leftover = leftover.map { it.text },
+            notInSets = inOrder(leftover + cardioRead),
+            notInCardio = inOrder(leftover + found + replaced),
+            replaced = inOrder(replaced),
         )
     }
+
+    /** Something read from the line, or left over, and where: its parts are named in the line's order. */
+    private class Read<T>(val at: Int, val text: String, val value: T)
+
+    /** [line] with its minutes as a hold's seconds: "3x2 min" → "3x120 s", "1 min 30 sec" and "1:30" → "90 s". */
+    fun minutesAsSeconds(line: String): String = line.lowercase(Locale.ROOT)
+        .replace(CLOCK) { "${it.groupValues[1].toInt() * SECONDS_PER_MINUTE + it.groupValues[2].toInt()} s" }
+        .replace(MINUTES_SECONDS) { "${(it.groupValues[1].toDouble() * SECONDS_PER_MINUTE).toInt() + (it.groupValues[2].toIntOrNull() ?: 0)} s" }
 
     /**
      * Where [line] (from [withDigits]) may go on to another exercise: "bench 3x8 at 60," and
@@ -163,16 +188,6 @@ object QuickLogParser {
         val last = before.last()
         val new = change.single()
         return before.dropLast(1) + SetFact(new.weightKg ?: last.weightKg, new.reps ?: last.reps, new.seconds ?: last.seconds)
-    }
-
-    /** Where cardio or "same" was read, for finding the exercise words before it. */
-    private fun firstIndexOf(text: String, cardio: CardioValues, same: Boolean): Int? {
-        val normalized = " " + normalize(text) + " "
-        val regexes = buildList {
-            if (same) add(SAME)
-            if (!cardio.isEmpty) addAll(listOf(SPEED, DISTANCE, MINUTES, INCLINE, LEVEL))
-        }
-        return regexes.mapNotNull { it.find(normalized)?.range?.first }.minOrNull()
     }
 
     /**
@@ -275,12 +290,15 @@ object QuickLogParser {
     private const val N = "(\\d+(?:\\.\\d+)?)"
     private const val I = "(\\d+)"
     private val WORD = Regex("[^\\s,;:]+")
+    private val WORDS = Regex("\\S+")
+    private val CLOCK = Regex("(?<![\\d:])(\\d{1,2}):([0-5]\\d)(?![\\d:])")
+    private val MINUTES_SECONDS = Regex("(?<![\\d.])$N ?min(?:ute)?s?\\b(?: (?:and )?(\\d{1,2}) ?s(?:ec|econd)?s?\\b)?")
     private val SAME = r("(?:same as last(?: time)?|repeat last(?: time)?|same again)")
     private val LAST_SET = r("lastset")
-    private val SPEED = r("$N ?(?:km/h|kmh|kph)")
-    private val DISTANCE = r("$N ?km")
-    private val MINUTES = r("$N ?min")
-    private val INCLINE = r("$N ?%(?: incline)?")
+    private val SPEED = r("(?:speed (?:of |at )?)?$N ?(?:km/h|kmh|kph)")
+    private val DISTANCE = r("(?:distance (?:of )?)?$N ?km")
+    private val MINUTES = r("(?:time (?:of )?)?$N ?min(?: (?:and )?$I s)?")
+    private val INCLINE = r("(?:incline (?:of |at )?)?$N ?%(?: incline)?")
     private val LEVEL = r("(?:level|lvl) $I")
     private val SETS_OF = r("$I (?:more )?sets? of $I( s)?(?: rep)?(?: (?:at|with) $N(?: kg)?)?")
     private val WEIGHT_X_REPS_X_SETS = r("$N(?: kg)? x $I x $I")
@@ -293,6 +311,7 @@ object QuickLogParser {
     private val LEADING_COUNT = r("$I sets?(?: of)?(?= [a-z])")
     private val WEIGHT_KG_REPS = r("$N kg $I rep(?: $I sets?)?")
     private val WEIGHT_THEN_REPS = r("$N kg(?: xr?)?((?: \\d{1,3}){2,})")
+    private val SECONDS_X_SETS = r("$I s xr $I(?! s )")
     private val X_REPS = r("xr $I")
     private val SECONDS = r("$I s(?: (?:$I times|(twice)))?")
     private val REPS = r("$I rep(?: (?:$I times|(twice)))?")
@@ -336,5 +355,6 @@ object QuickLogParser {
     private const val MAX_SETS = 20
     private const val MAX_REPS = 100
     private const val MAX_SECONDS = 3_600
+    private const val SECONDS_PER_MINUTE = 60
     private const val MAX_KG = 500.0
 }

@@ -72,6 +72,58 @@ class QuickLogLinesTest {
         assertEquals(listOf("Elliptical", CardioValues(1_200), null, "run 5 km"), read("elliptical 20 min, run 5 km"))
     }
 
+    @Test
+    fun `a hold's minutes are its seconds, however they're said`() = runTest {
+        suspend fun read(line: String) = (interpreter.interpret(line, emptyWorkout, null, emptyList(), library) as QuickLogResult.Sets)
+            .let { result -> Triple(result.sets.map { it.seconds }, result.unread, result.next) }
+        val lines = mapOf(
+            "plank 2 min" to listOf(120),
+            "plank 3x2 min" to listOf(120, 120, 120),
+            "plank 3 sets of 2 minutes" to listOf(120, 120, 120),
+            "3 sets of plank at 2 min" to listOf(120, 120, 120),
+            "plank 2 min x 3" to listOf(120, 120, 120),
+            "plank two minutes three times" to listOf(120, 120, 120),
+            "plank 2 min twice" to listOf(120, 120),
+            "plank 45s x3" to listOf(45, 45, 45),
+            "plank 2 min 30 sec" to listOf(150),
+            "plank two minutes and thirty seconds" to listOf(150),
+            "plank 3x1 min 30 sec" to listOf(90, 90, 90),
+            "plank 1:30" to listOf(90),
+            "plank 3x1:30" to listOf(90, 90, 90),
+            "plank one and a half minutes" to listOf(90),
+            "plank 1 min, 45s, 1 min" to listOf(60, 45, 60),
+            "mountain climbers 3x1 min" to listOf(60, 60, 60),
+        )
+        assertEquals(lines.mapValues { (_, seconds) -> Triple(seconds, null, null) }, lines.mapValues { (line, _) -> read(line) })
+
+        assertEquals(Triple(listOf(120), "felt easy", null), read("plank 2 min felt easy"))
+        assertEquals(Triple(listOf(120), "5 km", null), read("plank 2 min 5 km"))
+        // Another exercise's time isn't a hold.
+        assertEquals(Triple(listOf(45, 45, 45), "30 min treadmill", null), read("plank 3x45s 30 min treadmill"))
+        assertEquals(Triple(listOf(120, 120, 120), null, "bike 5 km"), read("plank 3x2 min, bike 5 km"))
+        assertEquals(Triple(listOf(45, 60), null, "bike 5 km"), read("plank 45s, 1 min, bike 5 km"))
+        assertEquals(Triple(listOf(60, 60), null, "plank 2 min"), read("side plank 2x1 min, plank 2 min"))
+    }
+
+    @Test
+    fun `cardio takes its values by name, and names the ones it doesn't log`() = runTest {
+        val inclinePushUp = library.single { it.name == "Incline Push-up" }
+        suspend fun read(line: String) = listOf(emptyList(), listOf(inclinePushUp)).map { recent ->
+            (interpreter.interpret(line, emptyWorkout, null, recent, library) as QuickLogResult.Cardio).let { Triple(it.values, it.unread, it.next) }
+        }.distinct().single() // the same for someone who does incline push-ups
+        assertEquals(Triple(CardioValues(1_800, inclinePct = 6.0), null, null), read("treadmill 30 min incline 6%"))
+        assertEquals(Triple(CardioValues(1_800, inclinePct = 6.0), null, null), read("treadmill 30 min, incline of 6 percent"))
+        assertEquals(Triple(CardioValues(1_800, speedMinKmh = 10.0, speedMaxKmh = 10.0), null, null), read("treadmill 30 min speed 10 km/h"))
+        assertEquals(Triple(CardioValues(1_800, distanceKm = 5.0), null, null), read("treadmill distance 5 km time 30 min"))
+        assertEquals(Triple(CardioValues(1_845), null, null), read("bike 30 min 45 sec"))
+
+        assertEquals(Triple(CardioValues(1_800), "incline 6", null), read("treadmill 30 min incline 6"))
+        assertEquals(Triple(CardioValues(1_800), "incline 6", "bike 5 km"), read("treadmill 30 min incline 6, bike 5 km"))
+        assertEquals(Triple(CardioValues(1_200, speedMinKmh = 8.0, speedMaxKmh = 8.0), "5 min warm up", null), read("treadmill 5 min warm up, 20 min at 8 km/h"))
+        assertEquals(Triple(CardioValues(1_800), "5 x 30 s sprints", null), read("treadmill 30 min with 5x30s sprints"))
+        assertEquals(Triple(CardioValues(1_800), null, "incline 3x8 at 60"), read("treadmill 30 min, incline 3x8 at 60"))
+    }
+
     private suspend fun exercises(line: String): List<String> = buildList {
         var rest: String? = line
         while (rest != null) {

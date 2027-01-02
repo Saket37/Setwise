@@ -19,8 +19,8 @@ internal class QuickLogSplitter(private val library: List<Exercise>, private val
     /** [line] up to its second exercise, and the rest of it (null if it's about one exercise). */
     suspend fun split(line: String): Pair<String, String?> =
         QuickLogParser.splits(line).firstOrNull { (first, next) ->
-            val before = QuickLogParser.parse(first)
-            isAboutOneExercise(before) && isForAnother(QuickLogParser.parse(next)) && !isOneCardioEntry(before, QuickLogParser.parse(ownPart(next)))
+            isAboutOneExercise(QuickLogParser.parse(first)) && isForAnother(QuickLogParser.parse(next)) &&
+                QuickLogParser.parse(ownPart(next)).let { !isOneCardioEntry(first, it) && !isCardiosIncline(first, it) }
         } ?: (line to null)
 
     /** [next], where a lone "incline" says which: after push-ups it's the "incline push-up", if the library has one. */
@@ -57,7 +57,8 @@ internal class QuickLogSplitter(private val library: List<Exercise>, private val
      * "30 min treadmill 6% incline": what's before the name is that entry's too. So is "run 30 min" after
      * "treadmill 5 km". Not what's given twice, or what an exercise before it says ("plank 2 min").
      */
-    private suspend fun isOneCardioEntry(first: QuickLogParse, next: QuickLogParse): Boolean {
+    private suspend fun isOneCardioEntry(line: String, next: QuickLogParse): Boolean {
+        val first = QuickLogParser.parse(line)
         val before = first.cardio ?: return false
         val after = next.cardio ?: return false
         val phrase = next.exercisePhrase ?: return false
@@ -67,10 +68,16 @@ internal class QuickLogSplitter(private val library: List<Exercise>, private val
         val isItsOwn = when {
             named == null -> false
             named.type == ExerciseType.CARDIO -> !(named.isTreadmill && phrase.split(" ").all { it in MOVING })
-            else -> named.isTimed && first.isCardioOnly
+            // "plank 2 min, bike 5 km", but "plank 3x45s 30 min treadmill 6%".
+            else -> named.isTimed && (line.endsWith(",") || (first.sets.isEmpty() && first.replaced.isEmpty()))
         }
         return !isItsOwn && !before.saysSameAs(after)
     }
+
+    /** "treadmill 30 min, incline 6": the treadmill's, not an incline push-up. */
+    private suspend fun isCardiosIncline(line: String, next: QuickLogParse): Boolean =
+        next.exercisePhrase in SLOPES && next.sets.isEmpty() &&
+            QuickLogParser.parse(line).exercisePhrase?.let { exerciseOf(it) }?.type == ExerciseType.CARDIO
 }
 
 private val SLOPES = setOf("incline", "decline")

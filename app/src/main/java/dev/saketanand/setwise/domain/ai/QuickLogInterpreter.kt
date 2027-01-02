@@ -108,19 +108,23 @@ class QuickLogInterpreter(
         val parse = QuickLogParser.parse(line)
         val target = target(parse.exercisePhrase, session, openId, recent, library)
             ?: return notFound(parse.exercisePhrase, line)
+        if (target.exercise.isTimed && parse.timeIsItsOwn(library)) {
+            val inSeconds = QuickLogParser.minutesAsSeconds(line)
+            return readSets(inSeconds, QuickLogParser.parse(inSeconds), target, session)
+        }
         if (target.exercise.type == ExerciseType.CARDIO) {
             val cardio = parse.cardio ?: return QuickLogResult.NotUnderstood(QuickLogResult.Reason.NothingToLog)
             val said = ExerciseNames.words(target.exercise.name) + if (target.exercise.isTreadmill) MOVING else emptySet()
-            return QuickLogResult.Cardio(target, cardio, unread = parse.leftover.filterNot { said.containsAll(ExerciseNames.words(it)) }.asText())
+            return QuickLogResult.Cardio(target, cardio, unread = parse.notInCardio.filterNot { said.containsAll(ExerciseNames.words(it)) }.asText())
         }
         return readSets(line, parse, target, session)
     }
 
     private suspend fun readSets(line: String, parse: QuickLogParse, target: QuickLogTarget, session: WorkoutSession): QuickLogResult {
-        if (parse.isCardioOnly) return readHold(parse, target)
+        // "bench 30 min" says nothing about sets.
+        if (parse.isCardioOnly) return QuickLogResult.NotUnderstood(QuickLogResult.Reason.NothingToLog)
         val exercise = target.exercise
-        // Minutes and kilometres aren't a lift's: said, not dropped.
-        val leftover = if (parse.cardio == null) parse.leftover else QuickLogParser.parse(line, readsCardio = false).leftover
+        val leftover = parse.notInSets
         fun result(sets: List<SetFact>, unread: List<String>, source: SuggestionSource = SuggestionSource.Keywords) =
             QuickLogResult.Sets(target, sets, source, unread = unread.asText())
 
@@ -130,19 +134,13 @@ class QuickLogInterpreter(
             return result(previous.map { SetFact(it.weightKg, it.reps, it.durationSec) }, leftover)
         }
         if (parse.isComplete && parse.sets.isNotEmpty()) return result(parse.sets.fitTo(exercise), leftover)
-        parse.numbersAlone(exercise)?.let { return result(it, emptyList()) }
+        parse.numbersAlone(exercise)?.let { return result(it, leftover.filter { word -> word.toIntOrNull() == null }) }
 
         // Words the parser couldn't place ("last one", "twice"): the model, if it's there.
         modelSets(line, exercise, parse.sets)?.let { sets ->
             return result(sets.fitTo(exercise), leftover.filterNot { it.isPlacedIn(sets) }, SuggestionSource.Model)
         }
         return if (parse.sets.isNotEmpty()) result(parse.sets.fitTo(exercise), leftover) else QuickLogResult.NotUnderstood(QuickLogResult.Reason.NothingToLog)
-    }
-
-    /** "plank 2 min" is a hold; "bench 30 min" says nothing about sets. */
-    private fun readHold(parse: QuickLogParse, target: QuickLogTarget): QuickLogResult {
-        val seconds = parse.cardio?.durationSec?.takeIf { target.exercise.isTimed } ?: return QuickLogResult.NotUnderstood(QuickLogResult.Reason.NothingToLog)
-        return QuickLogResult.Sets(target, listOf(SetFact(null, null, seconds)), SuggestionSource.Keywords, unread = parse.leftover.asText())
     }
 
     /** No exercise: none named (and none open), or a name the library doesn't have. */
@@ -253,6 +251,12 @@ class QuickLogInterpreter(
             {"sets": [{"weightKg": 50, "reps": 10, "seconds": 0}, {"weightKg": 50, "reps": 10, "seconds": 0}, {"weightKg": 40, "reps": 12, "seconds": 0}]}
         """.trimIndent()
     }
+}
+
+/** The minutes are this exercise's, not those of a cardio one named after them: "plank 3x45s 30 min treadmill". */
+private fun QuickLogParse.timeIsItsOwn(library: List<Exercise>): Boolean {
+    val cardioNames = library.filter { it.type == ExerciseType.CARDIO }.flatMap { ExerciseNames.words(it.name) }.toSet()
+    return (sets.isEmpty() && replaced.isEmpty()) || leftover.none { word -> ExerciseNames.words(word).any { it in cardioNames } }
 }
 
 /** Bare numbers up to this are reps (or seconds of a hold). */

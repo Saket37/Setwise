@@ -164,7 +164,7 @@ class QuickLogInterpreterTest {
         val two = sets("pull ups 10, 8, dips 12")
         assertEquals(pullUp to listOf(SetFact(null, 10, null), SetFact(null, 8, null)), two.target.exercise to two.sets)
         assertEquals("dips 12", two.next)
-        assertEquals(listOf(10, 8), sets("pull ups 10, 8 in 5 min").sets.map { it.reps })
+        assertEquals(listOf(10, 8) to "5 min", sets("pull ups 10, 8 in 5 min").let { result -> result.sets.map { it.reps } to result.unread })
         // For a weighted one they're no sets, so the line isn't split there.
         val one = sets("barbell 45 bench 3x8")
         assertEquals(List(3) { SetFact(null, 8, null) } to null, one.sets to one.next)
@@ -192,6 +192,9 @@ class QuickLogInterpreterTest {
         assertEquals("felt easy" to null, unread("bench 3x8 at 60, felt easy"))
         assertEquals("65" to null, unread("bench same as last time but 65"))
         assertEquals("outside" to null, unread("treadmill 30 min outside"))
+        // Numbers before the first set too.
+        assertEquals("60" to null, unread("bench 60kg 3x8"))
+        assertEquals("45 10 min" to null, unread("45 bench 3x8 in 10 min"))
         assertEquals("zercher squat" to null, unread("bench 3x8 at 60, zercher squat 3x5 at 80")) // not in the library: said, and its sets show
         assertEquals("felt easy" to "row 3x5 at 100", unread("bench 3x8 at 60 felt easy, row 3x5 at 100"))
         assertEquals(null to null, unread("bench 3x8 at 60, last one 55 for 10"))
