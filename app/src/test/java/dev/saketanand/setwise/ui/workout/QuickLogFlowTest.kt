@@ -118,6 +118,22 @@ class QuickLogFlowTest {
         assertEquals(listOf("Bench Press" to List(3) { "60.0x8" }), logged())
     }
 
+    @Test
+    fun warmUpAndCoolDownOnTheSameMachineAreBothKept() {
+        open()
+        type("treadmill 5 min")
+        until("the warm-up's card") { isShown("Log cardio") }
+        compose.onNodeWithText("Log cardio").performClick()
+        until("the warm-up") { logged().size == 1 }
+
+        type("treadmill 20 min 3 km")
+        until("the cool-down's card") { isShown("Matched from “treadmill” · adds it to this workout") }
+        compose.onNodeWithText("Log cardio").performClick()
+        until("both") { logged().size == 2 }
+
+        assertEquals(listOf("Treadmill" to listOf("300s nullkm"), "Treadmill" to listOf("1200s 3.0km")), logged())
+    }
+
     private fun open() {
         val model = FakeOnDeviceModel()
         val vm = ActiveWorkoutViewModel(

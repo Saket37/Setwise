@@ -275,8 +275,7 @@ class LibraryMatchingTest {
         val wrong = library.flatMap { exercise ->
             ExerciseNames.candidates(exercise.name, library - exercise, max = 8).mapNotNull { (similar, _) ->
                 val found = assistant.findMatch(exercise.name, listOf(emptyList(), listOf(similar)), library)
-                // Not by id: the library has the kettlebell goblet squat twice (#251).
-                if (found != null && ExerciseNames.sameName(found.name, exercise.name)) null else "${exercise.name}, having done ${similar.name} → ${found?.name}"
+                if (found?.name == exercise.name) null else "${exercise.name}, having done ${similar.name} → ${found?.name}"
             }
         }
         assertEquals(emptyList<String>(), wrong)

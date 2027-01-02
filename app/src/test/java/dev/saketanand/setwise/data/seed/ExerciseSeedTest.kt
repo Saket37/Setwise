@@ -22,8 +22,8 @@ class ExerciseSeedTest {
     }
 
     @Test
-    fun `seed file has 204 exercises`() {
-        assertEquals(204, seed.exercises.size)
+    fun `seed file has 203 exercises`() {
+        assertEquals(203, seed.exercises.size)
     }
 
     @Test
@@ -45,6 +45,12 @@ class ExerciseSeedTest {
     fun `exercise names are unique ignoring case`() {
         val names = seed.exercises.map { it.name.lowercase() }
         assertEquals(names.size, names.toSet().size)
+    }
+
+    @Test
+    fun `no exercise is there twice with its words in another order`() {
+        val twice = seed.exercises.map { it.name }.groupBy { name -> name.lowercase().split(Regex("[^a-z]+")).filter { it.isNotEmpty() }.sorted() }
+        assertEquals(emptyList<List<String>>(), twice.values.filter { it.size > 1 })
     }
 
     @Test
