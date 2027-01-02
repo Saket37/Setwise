@@ -74,7 +74,7 @@ class HistoryAssistant(
         val doneIds = log.map { it.exerciseId }.toSet()
         val done = library.filter { it.id in doneIds }
         val heard = ExerciseNames.soundAlikeFixed(words, library).ifEmpty { words }
-        return exercises.clearMatch(heard, done) ?: exercises.findMatch(heard, library)
+        return exercises.findMatch(heard, listOf(done), library)
     }
 
     private data class Picked(val kind: Kind, val period: PeriodName?, val kg: Double?)

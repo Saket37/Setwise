@@ -7,6 +7,7 @@ import dev.saketanand.setwise.domain.ai.QuickLogInterpreter
 import dev.saketanand.setwise.domain.ai.QuickLogResult
 import dev.saketanand.setwise.domain.ai.WorkoutImporter
 import dev.saketanand.setwise.domain.model.Exercise
+import dev.saketanand.setwise.domain.model.ExerciseNames
 import dev.saketanand.setwise.domain.model.WorkoutSession
 import dev.saketanand.setwise.domain.repository.ExerciseRepository
 import dev.saketanand.setwise.testing.FakeOnDeviceModel
@@ -72,6 +73,74 @@ class LibraryMatchingTest {
     }
 
     @Test
+    fun `Strong's names for what's called something else here`() = runTest {
+        val expected = mapOf(
+            "Running (Treadmill)" to "Treadmill",
+            "Running" to "Outdoor Run",
+            "Walking" to "Outdoor Walk",
+            "Cycling (Indoor)" to "Stationary Bike",
+            "Elliptical Machine" to "Elliptical",
+            "Rowing (Machine)" to "Rowing Machine",
+            "Stair Machine" to "Stair Climber",
+            "Face Pull (Cable)" to "Face Pull (Rope)",
+            "Reverse Fly (Dumbbell)" to "Rear Delt Fly (Dumbbell)",
+            "Reverse Fly (Cable)" to "Rear Delt Fly (Cable)",
+            "Reverse Fly (Machine)" to "Rear Delt Fly (Machine)",
+            "Bent Over One Arm Row (Dumbbell)" to "Single-arm Row (Dumbbell)",
+            "Seated Overhead Press (Dumbbell)" to "Overhead Press (Dumbbell)",
+            "Strict Military Press (Barbell)" to "Overhead Press (Barbell)",
+            "Seated Calf Raise (Plate Loaded)" to "Seated Calf Raise (Machine)",
+            "Squat (Barbell)" to "Back Squat (Barbell)",
+            "Pull Up" to "Pull-up",
+            "Pull Up (Assisted)" to "Assisted Pull-up (Machine)",
+            "Pec Deck (Machine)" to "Chest Fly (Machine)",
+            "Hip Abductor (Machine)" to "Hip Abduction (Machine)",
+            "Leg Extension (Machine)" to "Leg Extension",
+            "Trap Bar Deadlift" to "Deadlift (Trap Bar)",
+            // Done with something else than the library's: kept apart.
+            "Standing Calf Raise (Barbell)" to null,
+            "Standing Calf Raise (Bodyweight)" to null,
+            "Bench Press (Cable)" to null,
+            "Iso-Lateral Row (Machine)" to null,
+            // The library's name doesn't say what it's done with: its equipment does.
+            "Pendlay Row (Barbell)" to "Pendlay Row",
+            "Inverted Row (Bodyweight)" to "Inverted Row",
+            "Crunch (Machine)" to null,
+            "Back Extension (Machine)" to null,
+            "Thruster (Kettlebell)" to null,
+            "Lat Pulldown (Band)" to null, // on a cable
+            // No library exercise is done with a band.
+            "Bent Over Row (Band)" to null,
+            "Chest Press (Band)" to null,
+            "Lateral Raise (Band)" to null,
+            "Pull Up (Band)" to null,
+            "Banded Squat" to null,
+            "Squat with bands" to null,
+            // Nor is another word taken for a band, or for one only Strong uses.
+            "Bend over row" to "Bent-over Row (Barbell)", // no equipment: the usual one
+            "Bend Over Row (Barbell)" to "Bent-over Row (Barbell)",
+            "Rucking" to null,
+            // An attachment the library's name doesn't mention.
+            "Lat Pulldown (Bar)" to "Lat Pulldown (Wide Grip)",
+            "Leg Press (Plate Loaded)" to "Leg Press",
+            "Pallof Press (Handle)" to "Pallof Press",
+            "Seated Row (Rope)" to "Seated Cable Row (Rope)",
+            "Pull Up (Bar)" to "Pull-up",
+            "Goblet Squat (Handle)" to null, // a dumbbell or a kettlebell
+            "Bent Over Row (Bar)" to "Bent-over Row (Barbell)",
+            "Upright Row (Cable - Straight Bar)" to "Upright Row (Cable)",
+            "Bicep Curl (Cable - Bar)" to "Bicep Curl (Cable - Straight Bar)",
+            // A Smith machine isn't any machine, and the name goes before the equipment.
+            "Seated Calf Raise (Smith Machine)" to null,
+            "Chest Press (Smith Machine)" to null,
+            "Hip Thrust (Smith Machine)" to "Hip Thrust (Smith Machine)",
+            "EZ Preacher Curl" to "Preacher Curl (EZ Bar)", // the barbell one's equipment is an EZ bar too
+        )
+        val found = expected.keys.associateWith { name -> assistant.findMatch(ExerciseNames.soundAlikeFixed(name, library), library)?.name }
+        assertEquals(expected, found)
+    }
+
+    @Test
     fun `quick-log names pick the variant that was said`() = runTest {
         val interpreter = QuickLogInterpreter(model, assistant)
         val empty = WorkoutSession(0, "", null, Instant.EPOCH, null, emptyList())
@@ -80,6 +149,85 @@ class LibraryMatchingTest {
         assertEquals("Preacher Curl (Dumbbell)", matched("dumbbell preacher curl 3x10 at 12"))
         assertEquals("Triceps Pushdown (Cable - Rope)", matched("rope pushdown 3x12 at 25"))
         assertEquals("Bicep Curl (Barbell)", matched("barbell curl 3x10 at 30"))
+
+        // The one that was said, not the similar one they've done.
+        val incline = listOf(library.first { it.name == "Incline Bench Press (Barbell)" })
+        val said = interpreter.interpret("barbell bench press 3x8 at 60", empty, null, incline, library) as QuickLogResult.Sets
+        assertEquals("Bench Press (Barbell)", said.target.exercise.name)
+    }
+
+    @Test
+    fun `a full name is that exercise, whatever they've done`() = runTest {
+        val wrong = library.flatMap { exercise ->
+            ExerciseNames.candidates(exercise.name, library - exercise, max = 8).mapNotNull { (similar, _) ->
+                val found = assistant.findMatch(exercise.name, listOf(emptyList(), listOf(similar)), library)
+                // Not by id: the library has the kettlebell goblet squat twice (#251).
+                if (found != null && ExerciseNames.sameName(found.name, exercise.name)) null else "${exercise.name}, having done ${similar.name} → ${found?.name}"
+            }
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    @Test
+    fun `a name without its variant is the variant they do`() = runTest {
+        val names = library.map { it.name }.toSet()
+        val wrong = library.filter { it.name.substringBefore(" (") !in names }.mapNotNull { exercise ->
+            val typed = exercise.name.substringBefore(" (").lowercase()
+            val found = assistant.findMatch(typed, listOf(listOf(exercise)), library)
+            if (found == exercise) null else "$typed, doing ${exercise.name} → ${found?.name}"
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    @Test
+    fun `a name that could mean several is the one they've done`() = runTest {
+        fun exercise(name: String) = library.first { it.name == name }
+        suspend fun matched(typed: String, today: List<String>, earlier: List<String> = emptyList()) =
+            assistant.findMatch(typed, listOf(today.map(::exercise), earlier.map(::exercise)), library)?.name
+
+        assertEquals("Leg Press", matched("press", today = listOf("Leg Press")))
+        assertEquals("Leg Press", matched("press", today = emptyList(), earlier = listOf("Leg Press")))
+        assertEquals("Leg Press", matched("press", today = listOf("Leg Press"), earlier = listOf("Shoulder Press (Machine)")))
+        assertEquals("Chest Fly (Cable)", matched("chest fly", today = emptyList(), earlier = listOf("Chest Fly (Cable)")))
+        assertEquals("Hammer Curl (Dumbbell)", matched("curl", today = emptyList(), earlier = listOf("Hammer Curl (Dumbbell)")))
+        // Today's before an earlier one that fits better.
+        assertEquals("Hammer Curl (Dumbbell)", matched("curl", today = listOf("Hammer Curl (Dumbbell)"), earlier = listOf("Bicep Curl (Barbell)")))
+        assertEquals("Back Squat (Barbell)", matched("squat", today = listOf("Back Squat (Barbell)"), earlier = listOf("Bodyweight Squat")))
+        assertEquals("Romanian Deadlift (Barbell)", matched("deadlift", today = listOf("Romanian Deadlift (Barbell)"), earlier = listOf("Deadlift (Barbell)")))
+        assertEquals("Lat Pulldown (Close Grip)", matched("lat pulldown", today = listOf("Lat Pulldown (Close Grip)"), earlier = listOf("Lat Pulldown (Wide Grip)")))
+        val bothGrips = listOf("Lat Pulldown (Close Grip)", "Lat Pulldown (Wide Grip)")
+        assertEquals("Lat Pulldown (Wide Grip)", matched("lat pulldown", today = emptyList(), earlier = bothGrips)) // the usual one
+        assertEquals("Seated Cable Row (Wide Bar)", matched("seated row", today = listOf("Seated Cable Row (Wide Bar)")))
+        assertEquals("Seated Row (Machine)", matched("seated row machine", today = listOf("Seated Cable Row (Wide Bar)")))
+        // Not when they name another attachment than it has.
+        val vBar = listOf("Triceps Pushdown (Cable - V-Bar)")
+        val straightBar = "Triceps Pushdown (Cable - Straight Bar)"
+        assertEquals(straightBar, matched("triceps pushdown straight bar", today = vBar))
+        assertEquals(straightBar, matched("triceps pushdown straight bar", today = vBar, earlier = listOf(straightBar)))
+        assertEquals("Triceps Pushdown (Cable - V-Bar)", matched("triceps pushdown", today = vBar, earlier = listOf(straightBar)))
+        assertEquals("Triceps Pushdown (Cable - V-Bar)", matched("triceps pushdown v bar", today = emptyList(), earlier = listOf(straightBar) + vBar))
+        assertEquals("Bicep Curl (Barbell)", matched("straight bar curl", today = listOf("Bicep Curl (EZ Bar)")))
+        assertEquals("Bicep Curl (Cable - Straight Bar)", matched("cable curl bar", today = listOf("Bicep Curl (Cable - Rope)")))
+        // One that doesn't say its attachment may have any.
+        assertEquals("Lat Pulldown (Close Grip)", matched("lat pulldown bar", today = listOf("Lat Pulldown (Close Grip)")))
+        // Nor a special form of one that the library also has plain.
+        val singleLeg = listOf("Leg Extension (Single Leg)", "Leg Press (Single Leg)")
+        assertEquals("Leg Extension", matched("leg extension machine", today = singleLeg))
+        assertEquals("Leg Extension", matched("Leg Extension (Machine)", today = emptyList(), earlier = singleLeg))
+        assertEquals("Leg Extension", matched("leg extension machine", today = singleLeg, earlier = listOf("Leg Extension")))
+        assertEquals("Leg Press", matched("Leg Press (Machine)", today = singleLeg))
+        assertEquals("Leg Press", matched("Leg Press (Plate Loaded)", today = emptyList(), earlier = singleLeg))
+        assertEquals("Leg Press (Single Leg)", matched("single leg press machine", today = singleLeg))
+        assertEquals("Glute Bridge (Barbell)", matched("glute bridge bar", today = listOf("Glute Bridge (Barbell)"))) // only says with what
+        // But an exercise's own name isn't another one that merely has its words.
+        assertEquals("Chest Fly (Dumbbell)", matched("chest fly", today = emptyList(), earlier = listOf("Incline Chest Fly (Cable)")))
+        assertEquals("Bench Press (Barbell)", matched("bench press", today = listOf("Incline Bench Press (Barbell)")))
+        assertEquals("Overhead Press (Barbell)", matched("overhead press", today = emptyList(), earlier = listOf("Seated Overhead Press (Barbell)")))
+        // Nor is the barbell one the EZ bar's.
+        assertEquals("Preacher Curl (EZ Bar)", matched("ez preacher curl", today = listOf("Preacher Curl (Barbell)")))
+        // Someone's own exercise with the library's name: theirs.
+        val own = exercise("Pull-up").copy(id = 9_000, name = "Pull up")
+        assertEquals(9_000L, assistant.findMatch("pull up", listOf(listOf(own)), library + own)?.id)
     }
 
     @Test

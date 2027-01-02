@@ -55,7 +55,7 @@ object ExerciseNames {
             val words = words(exercise.name)
             val nameGear = words.filter { it in EQUIPMENT_WORDS }.toSet()
             // Its equipment is (part of) what's typed: "(Bar)" for "Cable - Straight Bar".
-            words.filter { it !in EQUIPMENT_WORDS }.sorted() == core && (gear.isEmpty() || gear.containsAll(nameGear))
+            words.filter { it !in EQUIPMENT_WORDS }.sorted() == core && (gear.isEmpty() || gear.containsAll(nameGear)) && exercise.isDoneWith(gear)
         }
         if (same.size <= 1) return same.singleOrNull()
         return same.singleOrNull { exercise -> words(exercise.name).filter { it in EQUIPMENT_WORDS }.toSet() == gear }
@@ -70,17 +70,22 @@ object ExerciseNames {
         val typedWords = words(typed)
         val core = typedWords.filter { it !in EQUIPMENT_WORDS }.sorted()
         val gear = typedWords.filter { it in EQUIPMENT_WORDS }.toSet()
-        // All the words first ("cable curl"), then without equipment ("Lat Pulldown (Cable)").
-        val usual = USUAL_VARIANTS[typedWords.sorted()] ?: USUAL_VARIANTS[core] ?: return null
+        // All the words first, its equipment too ("cable curl", "Face Pull (Cable)").
+        USUAL_VARIANTS[typedWords.sorted()]?.let { usual -> return library.firstOrNull { it.name == usual } }
+        // Then without equipment ("Lat Pulldown (Cable)").
+        val usual = USUAL_VARIANTS[core] ?: return null
         val exercise = library.firstOrNull { it.name == usual } ?: return null
-        val usualGear = words(exercise.name).filter { it in EQUIPMENT_WORDS }.toSet()
-        return exercise.takeIf { gear.isEmpty() || usualGear.isEmpty() || usualGear.any { word -> word in gear } }
+        return exercise.takeIf { it.isDoneWith(gear) }
     }
 
-    /** Every typed word that isn't equipment is in [name]: nothing that tells them apart is dropped ("preacher"). */
-    fun coversCore(typed: String, name: String): Boolean {
-        val nameWords = words(name).toSet()
-        return words(typed).filter { it !in EQUIPMENT_WORDS }.all { it in nameWords }
+    /**
+     * Nothing typed is left out: every word that isn't equipment is in [exercise]'s name ("preacher"),
+     * and it isn't done with something else ("Standing Calf Raise (Barbell)" isn't the one on a machine).
+     */
+    fun coversAll(typed: String, exercise: Exercise): Boolean {
+        val nameWords = words(exercise.name).toSet()
+        val (gear, core) = words(typed).partition { it in EQUIPMENT_WORDS }
+        return nameWords.containsAll(core) && exercise.isDoneWith(gear)
     }
 
     /**
@@ -107,8 +112,11 @@ object ExerciseNames {
             addAll(SYNONYMS.keys)
             addAll(SYNONYMS.values)
         }
+        // Right as they are, though no library name has them ("band" isn't "and"). Nothing is changed
+        // to them either: "bend over" is bent, and "rucking" isn't running.
+        val known = vocabulary + EQUIPMENT_WORDS
         return rawWords(typed).joinToString(" ") { word ->
-            if (word in vocabulary || word.length < 3 || word.any { it.isDigit() }) return@joinToString word
+            if (word in known || word.length < 3 || word.any { it.isDigit() }) return@joinToString word
             val allowed = if (word.length > 5) 2 else 1
             val closest = vocabulary.map { it to editDistance(word, it) }.filter { (_, d) -> d <= allowed }
             val best = closest.minOfOrNull { it.second } ?: return@joinToString word
@@ -205,14 +213,67 @@ object ExerciseNames {
         "One-arm Dumbbell Row" to "Single-arm Row (Dumbbell)",
         "Seated Dumbbell Shoulder Press" to "Overhead Press (Dumbbell)",
         "Dumbbell Shoulder Press" to "Overhead Press (Dumbbell)",
+        // Strong's names for what's called something else here.
+        "Running (Treadmill)" to "Treadmill",
+        "Running" to "Outdoor Run",
+        "Walking" to "Outdoor Walk",
+        "Cycling (Indoor)" to "Stationary Bike",
+        "Stair Machine" to "Stair Climber",
+        "Face Pull (Cable)" to "Face Pull (Rope)",
+        "Reverse Fly (Dumbbell)" to "Rear Delt Fly (Dumbbell)",
+        "Reverse Fly (Cable)" to "Rear Delt Fly (Cable)",
+        "Reverse Fly (Machine)" to "Rear Delt Fly (Machine)",
+        "Bent Over One Arm Row (Dumbbell)" to "Single-arm Row (Dumbbell)",
+        "Seated Overhead Press (Dumbbell)" to "Overhead Press (Dumbbell)",
+        "Strict Military Press (Barbell)" to "Overhead Press (Barbell)",
+        "Seated Calf Raise (Plate Loaded)" to "Seated Calf Raise (Machine)",
     ).associate { (said, usual) -> words(said).sorted() to usual }
 
     /** Words that don't tell exercises apart ("Bicep Curl" is a curl). */
     private val FILLER = setOf("the", "a", "with", "on", "and", "bicep", "biceps")
+}
 
-    private val EQUIPMENT_WORDS = setOf(
-        "barbell", "dumbbell", "machine", "cable", "kettlebell", "smith", "ez", "bar", "bodyweight",
-        // Attachments and the like (Strong: "Triceps Pushdown (Cable - Straight Bar)").
-        "straight", "rope", "handle", "attachment", "plate", "loaded",
-    )
+/** Attachments and the like (Strong: "Triceps Pushdown (Cable - Straight Bar)", "Leg Press (Plate Loaded)"). */
+private val ATTACHMENT_WORDS = setOf("bar", "straight", "rope", "handle", "attachment", "plate", "loaded")
+
+private val EQUIPMENT_WORDS = setOf("barbell", "dumbbell", "machine", "cable", "kettlebell", "smith", "ez", "bodyweight", "band") + ATTACHMENT_WORDS
+
+private fun withoutEquipment(name: String) = ExerciseNames.words(name).filter { it !in EQUIPMENT_WORDS }.sorted()
+
+/**
+ * [typed] is this exercise without saying which variant: "lat pulldown" for Lat Pulldown (Close
+ * Grip), "chest fly" for Chest Fly (Dumbbell). Not if it's done with something else, or another
+ * attachment is named: "straight bar pushdown" isn't the V-bar one.
+ */
+fun Exercise.isVariantOf(typed: String): Boolean {
+    val gear = ExerciseNames.words(typed).filter { it in EQUIPMENT_WORDS }
+    val own = ExerciseNames.words(name)
+    val fitsAttachment = own.none { it in ATTACHMENT_WORDS } || own.containsAll(gear.filter { it in ATTACHMENT_WORDS })
+    return withoutEquipment(name.substringBefore(" (")) == withoutEquipment(typed) && isDoneWith(gear) && fitsAttachment
+}
+
+/** The brackets say more than what it's done with: "(Single Leg)", not "(Barbell)". */
+val Exercise.isSpecialForm: Boolean get() = withoutEquipment(name.substringAfter(" (", "")).isNotEmpty()
+
+/** One word, or only equipment, could mean any exercise that has it ("curl", "barbell row"). */
+fun isOneWord(typed: String): Boolean = withoutEquipment(typed).size <= 1
+
+/**
+ * What's typed it's done with is in its name or is its equipment: "(Machine)" isn't the bodyweight
+ * Crunch, "(Cable - Bar)" isn't the barbell one, and "smith machine" isn't any machine. The name
+ * goes before the equipment: Preacher Curl (Barbell)'s is an EZ bar, but that one has its own name.
+ * An attachment alone fits anything whose name doesn't say what it's done with, and a "bar" may be
+ * a barbell.
+ */
+private fun Exercise.isDoneWith(gear: Collection<String>): Boolean {
+    val nameWords = ExerciseNames.words(name)
+    val nameSaysIt = nameWords.any { it in EQUIPMENT_WORDS && it !in ATTACHMENT_WORDS }
+    val own = if (nameSaysIt) nameWords else nameWords + ExerciseNames.words(equipment)
+    val (attachments, named) = gear.partition { it in ATTACHMENT_WORDS }
+    val kinds = named.filter { it != "machine" }.ifEmpty { named }
+    return when {
+        kinds.isNotEmpty() -> kinds.any { it in own }
+        attachments.isEmpty() || nameWords.none { it in EQUIPMENT_WORDS } -> true
+        else -> attachments.any { it in own || (it == "bar" && "barbell" in own) }
+    }
 }

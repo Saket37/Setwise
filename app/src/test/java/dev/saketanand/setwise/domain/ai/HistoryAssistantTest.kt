@@ -89,6 +89,16 @@ class HistoryAssistantTest {
     }
 
     @Test
+    fun `the exercise asked about, not a similar one they've done`() = runTest {
+        val incline = exercise(5, "Incline Bench Press (Barbell)", "Chest")
+        val done = listOf(set(11, "Push Day", LocalDate.of(2026, 9, 25), incline, 1, 50.0, 8))
+        suspend fun asked(question: String) = (assistant.ask(question, done, library + incline, today, zone) as HistoryReply.Answered).answer
+
+        assertEquals(bench, ((asked("what's my best barbell bench press") as HistoryAnswer.NoneFound).question as HistoryQuestion.BestSet).exercise)
+        assertEquals(50.0, (asked("what's my best incline bench") as HistoryAnswer.Lifted).set.weightKg)
+    }
+
+    @Test
     fun `when code can't tell the lookup, the model picks one from the list`() = runTest {
         model.availability = ModelAvailability.Ready
         model.answer = { """{"lookup": "best set", "period": "all time", "kg": 0}""" }

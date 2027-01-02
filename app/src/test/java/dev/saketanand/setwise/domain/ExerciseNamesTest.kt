@@ -38,6 +38,15 @@ class ExerciseNamesTest {
     }
 
     @Test
+    fun `a name covers what's typed when neither a word nor the equipment differs`() {
+        val calfRaise = library.first().copy(name = "Standing Calf Raise", equipment = "Machine")
+        assertTrue(ExerciseNames.coversAll("standing calf raise", calfRaise))
+        assertTrue(ExerciseNames.coversAll("Calf Raise (Machine)", calfRaise))
+        assertEquals(false, ExerciseNames.coversAll("Standing Calf Raise (Barbell)", calfRaise))
+        assertEquals(false, ExerciseNames.coversAll("Single Leg Standing Calf Raise", calfRaise))
+    }
+
+    @Test
     fun `words speech-to-text mishears are put right against exercise names`() {
         val names = library + listOf("Back Squat (Barbell)", "Plank", "Treadmill").mapIndexed { i, name -> library.first().copy(id = 100L + i, name = name) }
 
@@ -59,13 +68,13 @@ class ExerciseNamesTest {
         assertTrue(ExerciseNames.sameName("pull ups", "Pull-up"))
         // As Strong names them: the equipment in brackets.
         val curls = listOf("Barbell Curl", "Dumbbell Curl", "Hammer Curl", "Preacher Curl", "Cable Curl", "Bicep Curl (Machine)", "Skull Crusher")
-            .mapIndexed { i, name -> library.first().copy(id = 200L + i, name = name) }
+            .mapIndexed { i, name -> library.first().copy(id = 200L + i, name = name, equipment = if (name == "Hammer Curl") "Dumbbell" else "Barbell") }
         assertEquals("Preacher Curl", ExerciseNames.onlyOneBesidesEquipment("Preacher Curl (Barbell)", curls)?.name)
         assertEquals("Hammer Curl", ExerciseNames.onlyOneBesidesEquipment("Hammer Curl (Dumbbell)", curls)?.name)
         assertEquals("Barbell Curl", ExerciseNames.onlyOneBesidesEquipment("Bicep Curl (Barbell)", curls)?.name)
         assertTrue(ExerciseNames.sameName("Skullcrusher", "Skull Crusher"))
-        assertEquals(false, ExerciseNames.coversCore("Preacher Curl (Barbell)", "Barbell Curl"))
-        val pushdowns = listOf("Triceps Pushdown (Rope)", "Triceps Pushdown (Bar)").mapIndexed { i, name -> library.first().copy(id = 300L + i, name = name) }
+        assertEquals(false, ExerciseNames.coversAll("Preacher Curl (Barbell)", curls.first()))
+        val pushdowns = listOf("Triceps Pushdown (Rope)", "Triceps Pushdown (Bar)").mapIndexed { i, name -> library.first().copy(id = 300L + i, name = name, equipment = "Cable") }
         assertEquals("Triceps Pushdown (Bar)", ExerciseNames.onlyOneBesidesEquipment("Triceps Pushdown (Cable - Straight Bar)", pushdowns)?.name)
     }
 
