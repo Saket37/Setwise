@@ -40,6 +40,7 @@ composeGuard = "2.6.0"
 # Testing
 junit = "4.13.2"
 # The last one made for connect-client 1.1 (alpha04 needs 1.2).
+# Goes with connect-client 1.1.0: alpha04 needs the next one, still in alpha.
 healthConnectTesting = "1.0.0-alpha03"
 # The app's coroutines and kotlinx-coroutines-test share one version: the test APK runs against
 # the app's coroutines, so a newer test library alone breaks instrumented tests (#85).

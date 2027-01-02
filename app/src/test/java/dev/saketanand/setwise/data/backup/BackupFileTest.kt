@@ -38,8 +38,9 @@ class BackupFileTest {
     @Test
     fun `every setting is in the backup`() = check<UserSettings>(
         SettingsBackup.serializer(),
-        // The app's own notes: done after a restore, or about this phone's workouts.
-        leftOut = setOf("onboardingDone", "checkInLastAskedOn", "weeklySummaryDismissedWeek", "weeklyRecap"),
+        // The app's own notes: done after a restore, or about this phone's workouts. A restored
+        // weight counts from when it's restored.
+        leftOut = setOf("onboardingDone", "checkInLastAskedOn", "weeklySummaryDismissedWeek", "weeklyRecap", "bodyWeightAt"),
     )
 
     private inline fun <reified T> check(backup: KSerializer<*>, leftOut: Set<String> = emptySet()) {

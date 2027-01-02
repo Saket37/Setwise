@@ -6,6 +6,7 @@ import dev.saketanand.setwise.domain.model.UserSettings
 import dev.saketanand.setwise.testing.FakeUserSettingsRepository
 import dev.saketanand.setwise.ui.navigation.Route
 import java.time.DayOfWeek
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -25,7 +26,7 @@ import org.junit.Test
 class OnboardingViewModelTest {
 
     private val dispatcher = UnconfinedTestDispatcher()
-    private val settings = FakeUserSettingsRepository()
+    private val settings = FakeUserSettingsRepository(now = { Instant.EPOCH })
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
 
@@ -81,7 +82,7 @@ class OnboardingViewModelTest {
         vm.onAction(OnboardingAction.OnContinue())
 
         assertEquals(
-            UserSettings(72.5, setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY), askAboutUnloggedDays = false, onboardingDone = true),
+            UserSettings(72.5, setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY), askAboutUnloggedDays = false, onboardingDone = true, bodyWeightAt = Instant.EPOCH),
             settings.settings.value,
         )
         assertEquals(Unit, vm.onFinished.first())

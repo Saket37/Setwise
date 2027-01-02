@@ -122,10 +122,11 @@ class HealthSync(
             val newest = store.latestBodyWeight(since = dateProvider.now() - READABLE_HISTORY) ?: return@eachPass
             val last = preferences.settings.first().lastBodyWeightAt
             if (last != null && newest.at <= last) return@eachPass
-            // A newer check in the app (Body composition) counts for more than an older scale reading.
+            // One typed in or checked in the app later counts for more than an older scale reading.
+            val typedLater = userSettings.settings.first().bodyWeightAt?.isBefore(newest.at) == false
             val day = newest.at.atZone(dateProvider.zone).toLocalDate()
             val checkedLater = bodyRepository.observeMeasurements().first().any { check -> check.weightKg != null && check.measuredOn > day }
-            if (!checkedLater) userSettings.setBodyWeightKg((newest.kg * TENTHS).roundToInt() / TENTHS)
+            if (!typedLater && !checkedLater) userSettings.setBodyWeightKg((newest.kg * TENTHS).roundToInt() / TENTHS, newest.at)
             preferences.setLastBodyWeightAt(newest.at)
         }
 
