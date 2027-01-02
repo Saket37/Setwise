@@ -178,27 +178,30 @@ object Progression {
         return Working(top.takeIf { it > 0 }, target, amounts.size, amounts.all { it >= target })
     }
 
-    private fun amount(set: LoggedSet, measure: Measure): Int? =
-        if (measure == Measure.Seconds) set.durationSec else set.reps
-
     /**
      * Reps or seconds: from the first session with the most added weight on, as they're fewer with
      * more of it. An estimated 1RM already counts the weight.
      */
     private fun List<ExerciseSession>.sinceHeaviest(measure: Measure): List<ExerciseSession> {
         if (measure == Measure.Weight) return this
-        fun added(session: ExerciseSession) = session.sets.maxOfOrNull { it.weightKg ?: 0.0 } ?: 0.0
-        val heaviest = maxOfOrNull(::added) ?: return this
-        val since = filter { added(it) >= heaviest - EPSILON }.minOf { it.startedAt }
+        val heaviest = maxOfOrNull { it.mostAdded(measure) } ?: return this
+        val since = filter { it.mostAdded(measure) >= heaviest - EPSILON }.minOf { it.startedAt }
         return filter { it.startedAt >= since }
     }
 
-    /** A session's best: estimated 1RM, most reps, or longest hold. */
-    private fun best(session: ExerciseSession, measure: Measure): Double? = when (measure) {
-        Measure.Weight -> session.sets.mapNotNull { PersonalRecords.estimatedOneRepMax(it.weightKg, it.reps) }.maxOrNull()
-        Measure.Reps -> session.sets.mapNotNull { it.reps }.maxOrNull()?.toDouble()
-        Measure.Seconds -> session.sets.mapNotNull { it.durationSec }.maxOrNull()?.toDouble()
+    /**
+     * A session's best: estimated 1RM, or most reps or longest hold with the most weight added that
+     * day (a warm-up without any has more reps, and says nothing about the rest).
+     */
+    private fun best(session: ExerciseSession, measure: Measure): Double? {
+        if (measure == Measure.Weight) return session.sets.mapNotNull { PersonalRecords.estimatedOneRepMax(it.weightKg, it.reps) }.maxOrNull()
+        val top = session.mostAdded(measure)
+        return session.sets.filter { (it.weightKg ?: 0.0) >= top - EPSILON }.mapNotNull { amount(it, measure) }.maxOrNull()?.toDouble()
     }
+
+    /** Not from a set that failed at the first rep. */
+    private fun ExerciseSession.mostAdded(measure: Measure): Double =
+        sets.filter { (amount(it, measure) ?: 0) > 0 }.maxOfOrNull { it.weightKg ?: 0.0 } ?: 0.0
 
     private fun floorTo(value: Double, step: Double) = floor(value / step + EPSILON) * step
 
@@ -224,3 +227,7 @@ object Progression {
     private const val FLAT_TOLERANCE = 0.01
     private const val EPSILON = 1e-6
 }
+
+/** What a set of this exercise counts: seconds, or reps. */
+private fun amount(set: LoggedSet, measure: Measure): Int? =
+    if (measure == Measure.Seconds) set.durationSec else set.reps
