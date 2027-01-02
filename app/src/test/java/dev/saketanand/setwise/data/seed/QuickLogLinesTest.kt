@@ -101,6 +101,7 @@ class QuickLogLinesTest {
         // Another exercise's time isn't a hold.
         assertEquals(Triple(listOf(45, 45, 45), "30 min treadmill", null), read("plank 3x45s 30 min treadmill"))
         assertEquals(Triple(listOf(120, 120, 120), null, "bike 5 km"), read("plank 3x2 min, bike 5 km"))
+        assertEquals(Triple(listOf(120), null, "bike 5 km"), read("plank 2 min bike 5 km"))
         assertEquals(Triple(listOf(45, 60), null, "bike 5 km"), read("plank 45s, 1 min, bike 5 km"))
         assertEquals(Triple(listOf(60, 60), null, "plank 2 min"), read("side plank 2x1 min, plank 2 min"))
     }

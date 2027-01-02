@@ -153,6 +153,11 @@ class QuickLogInterpreterTest {
         assertEquals("plank 2 min", (read("bench 3x8 at 60, plank 2 min") as QuickLogResult.Sets).next)
         assertEquals(QuickLogResult.NotUnderstood(QuickLogResult.Reason.NothingToLog), read("bench 30 min"))
         assertEquals("10 min", (read("bench 3x8 at 60 in 10 min") as QuickLogResult.Sets).unread)
+        // The model isn't asked: it could make them 30 reps.
+        model.availability = ModelAvailability.Ready
+        model.answer = { setsJson(0.0 to 30) }
+        assertEquals(QuickLogResult.NotUnderstood(QuickLogResult.Reason.NothingToLog), read("bench 30 min"))
+        assertTrue(model.requests.isEmpty())
     }
 
     @Test
