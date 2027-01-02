@@ -1,5 +1,6 @@
 package dev.saketanand.setwise.ui.settings
 
+import androidx.lifecycle.viewModelScope
 import dev.saketanand.setwise.domain.ai.DownloadFailure
 import dev.saketanand.setwise.domain.ai.DownloadState
 import dev.saketanand.setwise.domain.ai.ModelAvailability
@@ -26,6 +27,7 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -56,7 +58,7 @@ class SettingsViewModelTest {
     private val model = FakeOnDeviceModel(ModelAvailability.Downloadable)
     private val backups = FakeBackups()
 
-    private fun TestScope.viewModel() = SettingsViewModel(settings, model, ModelDownloader(model, backgroundScope), FixedDates, NoBody, backups).also { vm ->
+    private fun TestScope.viewModel() = SettingsViewModel(settings, model, ModelDownloader(model, backgroundScope), FixedDates, NoBody, backups, backgroundScope).also { vm ->
         backgroundScope.launch { vm.state.collect {} }
     }
 
@@ -277,7 +279,7 @@ class SettingsViewModelTest {
         val broken = object : UserSettingsRepository by FakeUserSettingsRepository() {
             override val settings: Flow<UserSettings> = flow { error("Unreadable DataStore") }
         }
-        val vm = SettingsViewModel(broken, model, ModelDownloader(model, backgroundScope), FixedDates, NoBody, backups)
+        val vm = SettingsViewModel(broken, model, ModelDownloader(model, backgroundScope), FixedDates, NoBody, backups, backgroundScope)
         backgroundScope.launch { vm.state.collect {} }
 
         assertFalse(vm.state.value.isLoading)
@@ -329,6 +331,19 @@ class SettingsViewModelTest {
 
         backups.gate?.complete(Unit)
         assertEquals(BackupUi.Restored(SampleBackupSummary), vm.state.value.backup)
+    }
+
+    @Test
+    fun `leaving the screen while a backup is being saved still saves it`() = runTest(dispatcher) {
+        val vm = viewModel()
+        backups.gate = CompletableDeferred()
+        vm.onAction(SettingsAction.OnBackupFileCreated("content://backup"))
+        assertEquals(BackupUi.Saving, vm.state.value.backup)
+
+        vm.viewModelScope.cancel() // as when Settings is closed
+        backups.gate?.complete(Unit)
+
+        assertEquals(listOf("content://backup"), backups.exported)
     }
 
     @Test

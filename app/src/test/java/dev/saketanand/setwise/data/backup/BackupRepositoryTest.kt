@@ -198,11 +198,30 @@ class BackupRepositoryTest {
             assertProblem(BackupProblem.Damaged) { new.backups.read(uri) }
         }
         fun changed(from: String, to: String) = whole.replace(from, to).also { assertNotEquals(from, whole, it) }
-        // An exercise nobody listed; a type that doesn't exist; a workout that ends before it starts.
-        for (text in listOf(changed("\"exerciseId\":", "\"exerciseId\":9"), changed("\"CARDIO\"", "\"CHESS\""), changed("\"endedAt\":4000", "\"endedAt\":10"))) {
+        // An exercise nobody listed; a type that doesn't exist; the same workout twice.
+        val changes = listOf(
+            "\"exerciseId\":" to "\"exerciseId\":9",
+            "\"CARDIO\"" to "\"CHESS\"",
+            "\"id\":2,\"name\":\"Older\"" to "\"id\":1,\"name\":\"Older\"",
+        )
+        for (text in changes.map { (from, to) -> changed(from, to) }) {
             file.writeText(text)
             assertProblem(BackupProblem.Damaged) { new.backups.read(uri) }
         }
+    }
+
+    @Test
+    fun oddDataTheAppAlreadyHasDoesntSpoilTheBackup() = runTest {
+        old.fillEverything()
+        // The phone's clock went back during the workout; another with nothing in it; blank names.
+        old.db.workoutDao().insertWorkout(WorkoutEntity(name = "", startedAt = 9_000, endedAt = 8_000))
+        old.db.templateDao().insertTemplate(TemplateEntity(name = "", createdAt = 0))
+        old.db.dayMarkDao().upsert(listOf(DayMarkEntity(-5, "SOMETHING", 0)))
+        old.backups.export(uri)
+
+        new.backups.restore(new.backups.read(uri))
+
+        assertEquals(old.contents(), new.contents())
     }
 
     @Test

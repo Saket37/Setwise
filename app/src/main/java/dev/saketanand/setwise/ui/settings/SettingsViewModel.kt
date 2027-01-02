@@ -19,6 +19,8 @@ import dev.saketanand.setwise.util.DateProvider
 import dev.saketanand.setwise.util.parseWeight
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +31,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Screen: [SettingsScreenRoot]. Shows and edits what onboarding asked (all optional). */
+@Suppress("LongParameterList") // one dependency per section of the screen
 class SettingsViewModel(
     private val userSettings: UserSettingsRepository,
     private val model: OnDeviceModel,
@@ -36,6 +39,8 @@ class SettingsViewModel(
     private val dateProvider: DateProvider,
     bodyRepository: BodyRepository,
     private val backupRepository: BackupRepository,
+    /** Outlives the screen: a backup started is finished, or it would leave an empty file behind. */
+    private val writeScope: CoroutineScope,
 ) : ViewModel() {
 
     private val editor = MutableStateFlow<SettingsEditor?>(null)
@@ -219,14 +224,15 @@ class SettingsViewModel(
     private fun runBackup(busy: BackupUi, block: suspend () -> BackupUi) {
         if (backup.value.isBusy) return
         backup.value = busy
-        viewModelScope.launch {
-            backup.value = try {
+        val result = writeScope.async {
+            try {
                 block()
             } catch (e: BackupException) {
                 Log.e(TAG, "Backup failed", e)
                 BackupUi.Failed(e.problem)
             }
         }
+        viewModelScope.launch { backup.value = result.await() }
     }
 
     private fun save(block: suspend () -> Unit) {

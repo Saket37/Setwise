@@ -173,8 +173,8 @@ class BackupRepositoryImpl(
         }
 
     private companion object {
-        /** About ten times a backup of ten years' daily training; anything larger isn't one. */
-        const val MAX_BYTES = 64 * 1024 * 1024
+        /** Ten years' daily training is about 6 MB; anything over this isn't a backup. Small enough for any phone's memory. */
+        const val MAX_BYTES = 24 * 1024 * 1024
 
         /** How every exported file starts: [BackupFile.app] is its first field. */
         const val FIRST_WORDS = "{\"app\":\"${BackupFile.APP}\""
@@ -192,13 +192,16 @@ private fun exerciseIdsIn(workouts: List<WorkoutBackup>, templates: List<Templat
     workouts.flatMapTo(HashSet()) { workout -> workout.exercises.map { it.exerciseId } } +
         templates.flatMap { template -> template.exercises.map { it.exerciseId } }
 
-/** Every link in the file leads somewhere, and ids aren't repeated: checked before anything is deleted. */
+/**
+ * Every link in the file leads somewhere, and ids aren't repeated: checked before anything is deleted.
+ * Only what couldn't be restored: whatever odd data the app holds (a workout that "ends" before it
+ * starts, as the phone's clock was changed), a backup of it must restore.
+ */
 private fun BackupFile.isConsistent(): Boolean {
     fun List<Long>.areIds() = all { it > 0 } && size == toSet().size
     val exerciseIds = exercises.map { it.id }
     return exerciseIds.areIds() && workouts.map { it.id }.areIds() && templates.map { it.id }.areIds() &&
-        exerciseIds.containsAll(exerciseIdsIn(workouts, templates)) &&
-        workouts.all { it.endedAt >= it.startedAt }
+        exerciseIds.containsAll(exerciseIdsIn(workouts, templates))
 }
 
 private fun BackupFile.summary() = BackupSummary(
