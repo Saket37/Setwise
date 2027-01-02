@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import dev.saketanand.setwise.R
 import dev.saketanand.setwise.domain.model.BestSetFact
 import dev.saketanand.setwise.domain.model.BodyPart
+import dev.saketanand.setwise.domain.model.Measure
 import dev.saketanand.setwise.domain.model.WeekFacts
 import dev.saketanand.setwise.ui.currentLocale
 import dev.saketanand.setwise.ui.designsystem.components.SetwiseButton
@@ -149,7 +150,13 @@ private fun Highlights(facts: WeekFacts, locale: Locale) {
             add(Triple(stringResource(R.string.weekly_part_volume, stringResource(change.part.labelRes())), signed(change.percent) + "%", color))
         }
         facts.plateau?.let { plateau ->
-            add(Triple(stringResource(R.string.weekly_plateau, plateau.exerciseName), pluralStringResource(R.plurals.weekly_flat_weeks, plateau.weeks, plateau.weeks), MaterialTheme.colorScheme.onSurfaceVariant))
+            val label = when (plateau.measure) {
+                Measure.Weight -> R.string.weekly_plateau
+                Measure.Reps -> R.string.weekly_plateau_reps
+                Measure.Seconds -> R.string.weekly_plateau_seconds
+            }
+            val weeks = pluralStringResource(R.plurals.weekly_flat_weeks, plateau.weeks, plateau.weeks)
+            add(Triple(stringResource(label, plateau.exerciseName), weeks, MaterialTheme.colorScheme.onSurfaceVariant))
         }
     }
     if (rows.isEmpty()) return
@@ -178,8 +185,14 @@ private fun templateRecap(facts: WeekFacts): String {
             },
         )
         facts.bestSet?.let { add(stringResource(R.string.weekly_template_best, it.exerciseName, it.short(locale))) }
-        facts.volumeChangePercent?.let { add(stringResource(R.string.weekly_template_volume, signed(it))) }
-        facts.plateau?.let { add(stringResource(R.string.weekly_template_plateau, it.exerciseName)) }
+        facts.volumeChangePercent?.let {
+            add(if (it == 0) stringResource(R.string.weekly_template_volume_same) else stringResource(R.string.weekly_template_volume, signed(it)))
+        }
+        facts.plateau?.let {
+            // Only exercises with weights have a lighter plan ([Progression.next]).
+            val advice = if (it.measure == Measure.Weight) R.string.weekly_template_plateau else R.string.weekly_template_plateau_bodyweight
+            add(stringResource(advice, it.exerciseName))
+        }
     }.joinToString(" ").replaceFirstChar { it.titlecase(locale) }
 }
 
@@ -218,7 +231,7 @@ private fun WeeklySummaryCardPreview() = SetwisePreview {
                 volumeChangePercent = 8,
                 bestSet = BestSetFact("Back Squat", 100.0, 5, null, isPr = true),
                 bodyPartChange = dev.saketanand.setwise.domain.model.BodyPartChange(BodyPart.Legs, 18),
-                plateau = dev.saketanand.setwise.domain.model.PlateauFact(1, "Overhead Press", 4),
+                plateau = dev.saketanand.setwise.domain.model.PlateauFact(1, "Overhead Press", 4, Measure.Weight),
             ),
             recap = null,
             isGeneratingRecap = false,
