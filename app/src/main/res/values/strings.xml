@@ -156,6 +156,9 @@
     <string name="nothing_logged_title">Nothing logged yet</string>
     <string name="nothing_logged_message">Tick off at least one set to finish, or discard this workout.</string>
     <string name="discard">Discard</string>
+    <!-- Saving edits to a finished workout with no sets left -->
+    <string name="nothing_left_title">No sets left</string>
+    <string name="nothing_left_message">Tick off at least one set to save, or delete %1$s. Deleting can\'t be undone.</string>
     <!-- "Discard workout" button. %1$s = workout name -->
     <string name="discard_workout_confirm_title">Discard %1$s?</string>
     <string name="discard_workout_confirm_message">Everything logged in this workout will be deleted. This can\'t be undone.</string>
@@ -210,6 +213,8 @@
     <string name="stat_duration">Duration</string>
     <string name="stat_volume">Volume</string>
     <string name="stat_sets">Sets</string>
+    <!-- Instead of the sets, when only cardio was done -->
+    <string name="stat_cardio">Time on cardio</string>
     <string name="stat_calories">Calories</string>
     <string name="unit_kg">kg</string>
     <string name="unit_kcal">kcal</string>
@@ -568,6 +573,8 @@
     <string name="weekly_best_set">%1$s best set</string>
     <string name="weekly_part_volume">%1$s volume vs last week</string>
     <string name="weekly_plateau">%1$s estimated 1RM</string>
+    <string name="weekly_plateau_reps">%1$s most reps</string>
+    <string name="weekly_plateau_seconds">%1$s longest hold</string>
     <plurals name="weekly_flat_weeks">
         <item quantity="one">flat %d wk</item>
         <item quantity="other">flat %d wks</item>
@@ -585,7 +592,9 @@
     <string name="weekly_template_week_no_prs">%1$s last week.</string>
     <string name="weekly_template_best">Your best set was %1$s %2$s.</string>
     <string name="weekly_template_volume">Volume was %1$s%% on the week before.</string>
+    <string name="weekly_template_volume_same">Volume was the same as the week before.</string>
     <string name="weekly_template_plateau">%1$s is still flat, so try its lighter, higher-rep plan this week.</string>
+    <string name="weekly_template_plateau_bodyweight">%1$s is still flat. A harder variation for a few weeks often gets it moving again.</string>
     <string name="weekly_part_legs">Leg</string>
     <string name="weekly_part_chest">Chest</string>
     <string name="weekly_part_back">Back</string>

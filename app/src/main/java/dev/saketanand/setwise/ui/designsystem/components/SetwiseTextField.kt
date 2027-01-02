@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
@@ -86,6 +87,10 @@ fun SetwiseTextField(
     placeholder: String = "",
     maxLength: Int = 60,
     focusRequester: FocusRequester? = null,
+    /** Another one on a surface that has this colour itself, e.g. a dialog. */
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    /** The keyboard's ✓. On its own it only closes the keyboard. */
+    onDone: (() -> Unit)? = null,
 ) {
     val focus = LocalFocusManager.current
     val textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
@@ -102,12 +107,12 @@ fun SetwiseTextField(
             singleLine = true,
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+            keyboardActions = KeyboardActions(onDone = { onDone?.invoke() ?: focus.clearFocus() }),
             decorationBox = { innerTextField ->
                 Box(
                     modifier = Modifier
                         .heightIn(min = 52.dp)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium)
+                        .background(containerColor, MaterialTheme.shapes.medium)
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {

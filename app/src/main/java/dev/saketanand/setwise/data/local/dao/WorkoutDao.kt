@@ -342,17 +342,14 @@ interface WorkoutDao {
     suspend fun markPersonalRecords(setIds: List<Long>)
 
     /**
-     * Corrects the times of a finished workout (Summary → edit times). A formula calorie
-     * estimate depends on them, so it's cleared to be worked out again (CalorieSync); so is the
-     * written insight (it mentions length and rests).
+     * Corrects the times of a finished workout (Summary → edit times). Its calorie estimate
+     * depends on them, whatever made it, so it's cleared to be worked out again (CalorieSync); so
+     * is the written insight (it mentions length and rests).
      */
     @Query(
         """
         UPDATE workouts SET startedAt = :startedAt, endedAt = :endedAt,
-            calories = CASE WHEN caloriesSource = 'formula' THEN NULL ELSE calories END,
-            intensity = CASE WHEN caloriesSource = 'formula' THEN NULL ELSE intensity END,
-            caloriesSource = CASE WHEN caloriesSource = 'formula' THEN NULL ELSE caloriesSource END,
-            summary = NULL
+            calories = NULL, intensity = NULL, caloriesSource = NULL, summary = NULL
         WHERE id = :workoutId AND endedAt IS NOT NULL
         """
     )
