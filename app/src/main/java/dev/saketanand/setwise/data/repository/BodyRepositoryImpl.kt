@@ -27,9 +27,10 @@ class BodyRepositoryImpl(
         // The newest weight is the profile's (calorie estimates use it), also if that isn't a check's:
         // one typed in Settings or from a scale, after the day of the newest check.
         val newest = observeMeasurements().first().firstOrNull { it.weightKg != null } ?: return
+        val profile = userSettings.settings.first()
+        if (newest.id != measurement.id && profile.bodyWeightKg != null) return // only an old one was added
         val dayAfter = newest.measuredOn.plusDays(1).atStartOfDay(dateProvider.zone).toInstant()
         val measuredAt = minOf(dateProvider.now(), dayAfter)
-        val profile = userSettings.settings.first()
         if (profile.bodyWeightKg == null || profile.bodyWeightAt?.isAfter(measuredAt) != true) userSettings.setBodyWeightKg(newest.weightKg, measuredAt)
     }
 

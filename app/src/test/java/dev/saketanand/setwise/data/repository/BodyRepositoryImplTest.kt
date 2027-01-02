@@ -76,6 +76,18 @@ class BodyRepositoryImplTest {
     }
 
     @Test
+    fun `an old check doesn't bring back today's, after a weight typed in since`() = runTest {
+        body.add(BodyMeasurement(1, on(28), weightKg = 80.0))
+        settings.setBodyWeightKg(75.0, measuredAt = Evening.now())
+
+        body.add(BodyMeasurement(2, on(10), weightKg = 82.0))
+        assertEquals(75.0, settings.settings.value.bodyWeightKg)
+
+        body.add(BodyMeasurement(1, on(28), weightKg = 74.0)) // today's own correction counts
+        assertEquals(74.0, settings.settings.value.bodyWeightKg)
+    }
+
+    @Test
     fun `adding one with the same id edits it, and delete removes it`() = runTest {
         body.add(BodyMeasurement(1, on(1), weightKg = 80.0))
         body.add(BodyMeasurement(2, on(2), weightKg = 79.0))
