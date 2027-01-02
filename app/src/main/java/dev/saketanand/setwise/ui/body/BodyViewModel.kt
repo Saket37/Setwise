@@ -65,7 +65,8 @@ class BodyViewModel(
             latestReport = history.firstOrNull { !it.details.isEmpty },
             isReading = screen.isReading,
             readFailed = screen.readFailed,
-            editor = screen.editor,
+            // The app may be back, or opened again, on a later day than the sheet was.
+            editor = screen.editor?.copy(latestDay = today()),
         )
     }
         .catch { e ->
