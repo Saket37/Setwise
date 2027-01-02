@@ -367,7 +367,7 @@ interface WorkoutDao {
         """
         UPDATE workouts SET
             calories = CASE WHEN caloriesSource = '${HeartRateCalories.SOURCE}' THEN calories END,
-            intensity = CASE WHEN caloriesSource = '${HeartRateCalories.SOURCE}' THEN intensity END,
+            intensity = NULL,
             caloriesSource = CASE WHEN caloriesSource = '${HeartRateCalories.SOURCE}' THEN caloriesSource END,
             summary = NULL
         WHERE id = :workoutId AND endedAt IS NOT NULL

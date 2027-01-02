@@ -381,7 +381,7 @@ class WorkoutRepositoryTest {
         repository.setInsight(id, "About the old sets")
 
         repository.finishEditing(id, emptyList())
-        assertEquals(Triple(592, HeartRateCalories.SOURCE, Intensity.Vigorous), estimate())
+        assertEquals(Triple(592, HeartRateCalories.SOURCE, null), estimate()) // how hard it was does come from the sets
         assertNull(repository.observeSession(id).first()!!.insight)
 
         repository.updateFinishedTimes(id, Instant.ofEpochMilli(1_000), Instant.ofEpochMilli(9_000))
