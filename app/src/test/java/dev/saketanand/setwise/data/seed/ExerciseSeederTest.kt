@@ -4,6 +4,11 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import dev.saketanand.setwise.data.local.SetwiseDatabase
 import dev.saketanand.setwise.data.local.entity.ExerciseEntity
+import dev.saketanand.setwise.data.local.entity.SetEntity
+import dev.saketanand.setwise.data.local.entity.TemplateEntity
+import dev.saketanand.setwise.data.local.entity.TemplateExerciseEntity
+import dev.saketanand.setwise.data.local.entity.WorkoutEntity
+import dev.saketanand.setwise.data.local.entity.WorkoutExerciseEntity
 import dev.saketanand.setwise.domain.model.ExerciseType
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,7 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
-/** The real exercises.json (version 2: 204 exercises, 42 renames) into an in-memory database. */
+/** The real exercises.json (version 3: 203 exercises, 43 renames) into an in-memory database. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class ExerciseSeederTest {
@@ -44,13 +49,13 @@ class ExerciseSeederTest {
     fun `a first launch seeds the whole library and remembers its version`() = runTest {
         seeder().seedIfNeeded()
 
-        assertEquals(204, dao.count())
-        assertEquals(2, preferences.exerciseSeedVersion())
+        assertEquals(203, dao.count())
+        assertEquals(3, preferences.exerciseSeedVersion())
     }
 
     @Test
     fun `the same version isn't seeded again`() = runTest {
-        preferences.setExerciseSeedVersion(2)
+        preferences.setExerciseSeedVersion(3)
 
         seeder().seedIfNeeded()
 
@@ -68,8 +73,51 @@ class ExerciseSeederTest {
         assertEquals(dumbbellPress, dao.findByNameIgnoringCase("Incline Bench Press (Dumbbell)")?.id) // same id: same history
         assertNull(dao.findByNameIgnoringCase("Incline Dumbbell Press"))
         assertEquals(mine, dao.findByNameIgnoringCase("Dumbbell Fly")?.id)
-        assertEquals(205, dao.count()) // the library, plus their own
-        assertEquals(2, preferences.exerciseSeedVersion())
+        assertEquals(204, dao.count()) // the library, plus their own
+        assertEquals(3, preferences.exerciseSeedVersion())
+    }
+
+    @Test
+    fun `an exercise that was there twice becomes one, with the workouts and templates of both`() = runTest {
+        preferences.setExerciseSeedVersion(2)
+        val old = dao.insert(builtIn("Kettlebell Goblet Squat"))
+        val kept = dao.insert(builtIn("Goblet Squat (Kettlebell)"))
+        val other = dao.insert(builtIn("Bench Press (Barbell)"))
+        val workouts = db.workoutDao()
+        listOf(old, kept, other).forEachIndexed { i, exercise ->
+            val workout = workouts.insertWorkout(WorkoutEntity(name = "W$i", startedAt = 1_000L * (i + 1), endedAt = 1_000L * (i + 1) + 500))
+            val item = workouts.insertWorkoutExercise(WorkoutExerciseEntity(workoutId = workout, exerciseId = exercise, position = 0))
+            workouts.insertSets(listOf(SetEntity(workoutExerciseId = item, setNumber = 1, weightKg = 16.0 + i, reps = 10, isCompleted = true)))
+        }
+        val templates = db.templateDao()
+        val both = templates.insertTemplate(TemplateEntity(name = "Both", createdAt = 1))
+        val one = templates.insertTemplate(TemplateEntity(name = "One", createdAt = 2))
+        templates.insertTemplateExercises(
+            listOf(both to kept, both to old, one to old).mapIndexed { i, (template, exercise) ->
+                TemplateExerciseEntity(templateId = template, exerciseId = exercise, position = i, targetSets = 3)
+            },
+        )
+
+        seeder().seedIfNeeded()
+
+        assertNull(dao.getByName("Kettlebell Goblet Squat"))
+        assertEquals(kept, dao.getByName("Goblet Squat (Kettlebell)")?.id)
+        assertEquals(listOf(other to 18.0, kept to 17.0, kept to 16.0), workouts.getTrainingLog().map { it.exerciseId to it.weightKg })
+        // Once in a template that had both.
+        assertEquals(listOf(both to kept, one to kept), templateExercises())
+        assertEquals(203, dao.count())
+    }
+
+    @Test
+    fun `someone's own exercise isn't merged with a built-in one`() = runTest {
+        preferences.setExerciseSeedVersion(2)
+        val own = dao.insert(builtIn("Goblet Squat (Kettlebell)").copy(isCustom = true))
+        val builtIn = dao.insert(builtIn("Kettlebell Goblet Squat"))
+
+        seeder().seedIfNeeded()
+
+        assertEquals(own, dao.getByName("Goblet Squat (Kettlebell)")?.id)
+        assertEquals(builtIn, dao.getByName("Kettlebell Goblet Squat")?.id)
     }
 
     @Test
@@ -80,6 +128,11 @@ class ExerciseSeederTest {
 
         assertEquals(0, preferences.exerciseSeedVersion())
     }
+
+    private fun templateExercises(): List<Pair<Long, Long>> =
+        db.query("SELECT templateId, exerciseId FROM template_exercises ORDER BY position", null).use { rows ->
+            generateSequence { if (rows.moveToNext()) rows.getLong(0) to rows.getLong(1) else null }.toList()
+        }
 
     private fun builtIn(name: String) =
         ExerciseEntity(name = name, type = ExerciseType.STRENGTH, muscleGroup = "Chest", equipment = "Dumbbell", defaultRestSec = 90)

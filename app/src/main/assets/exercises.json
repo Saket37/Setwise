@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "exercises": [
     { "name": "Bench Press (Barbell)", "type": "STRENGTH", "muscleGroup": "Chest", "equipment": "Barbell", "defaultRestSec": 150 },
     { "name": "Incline Bench Press (Barbell)", "type": "STRENGTH", "muscleGroup": "Chest", "equipment": "Barbell", "defaultRestSec": 150 },
@@ -115,7 +115,6 @@
     { "name": "Power Clean", "type": "STRENGTH", "muscleGroup": "Full Body", "equipment": "Barbell", "defaultRestSec": 150 },
     { "name": "Thruster", "type": "STRENGTH", "muscleGroup": "Full Body", "equipment": "Barbell", "defaultRestSec": 120 },
     { "name": "Burpee", "type": "BODYWEIGHT", "muscleGroup": "Full Body", "equipment": "Bodyweight", "defaultRestSec": 60 },
-    { "name": "Kettlebell Goblet Squat", "type": "STRENGTH", "muscleGroup": "Full Body", "equipment": "Kettlebell", "defaultRestSec": 75 },
     { "name": "Sled Push", "type": "STRENGTH", "muscleGroup": "Full Body", "equipment": "Sled", "defaultRestSec": 120 },
     { "name": "Treadmill", "type": "CARDIO", "muscleGroup": "Cardio", "equipment": "Machine", "defaultRestSec": 0, "metrics": ["duration", "incline", "speed", "distance"], "calorieMethod": "ACSM_TREADMILL" },
     { "name": "Outdoor Run", "type": "CARDIO", "muscleGroup": "Cardio", "equipment": "None", "defaultRestSec": 0, "metrics": ["duration", "distance"], "calorieMethod": "ACSM_RUN_FROM_PACE" },
@@ -248,6 +247,7 @@
     { "from": "Good Morning", "to": "Good Morning (Barbell)" },
     { "from": "Sumo Deadlift", "to": "Sumo Deadlift (Barbell)" },
     { "from": "Seated Calf Raise", "to": "Seated Calf Raise (Machine)" },
-    { "from": "Cable Kickback", "to": "Glute Kickback (Cable)" }
+    { "from": "Cable Kickback", "to": "Glute Kickback (Cable)" },
+    { "from": "Kettlebell Goblet Squat", "to": "Goblet Squat (Kettlebell)" }
   ]
 }

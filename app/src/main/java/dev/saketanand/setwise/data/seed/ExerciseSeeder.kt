@@ -31,7 +31,8 @@ class ExerciseSeeder(
             val seedFile = readSeedFile()
             if (seedFile.version <= seededVersion) return
 
-            val renamed = seedFile.renames.sumOf { exerciseDao.renameBuiltIn(it.from, it.to) }
+            // If both names are there, they were the same exercise twice: made one.
+            val renamed = seedFile.renames.sumOf { exerciseDao.renameBuiltIn(it.from, it.to) + exerciseDao.mergeBuiltIn(it.from, it.to) }
             // IGNORE + unique name index: existing exercises are skipped, only new ones inserted.
             val ids = exerciseDao.insertAll(seedFile.exercises.map { it.toEntity() })
             // Saved only after a successful insert, so a failed seed is retried next launch.

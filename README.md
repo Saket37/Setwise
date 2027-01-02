@@ -28,7 +28,7 @@ A workout tracker for Android that keeps logging fast and remembers what you lif
 
 **Templates and exercises**
 - Template editor (exercises, set counts, order), or build one from a goal
-- A library of 204 exercises, named in Strong's "Name (Equipment)" style, and your own custom exercises
+- A library of 203 exercises, named in Strong's "Name (Equipment)" style, and your own custom exercises
 
 **Body and profile**
 - Profile (name, age, sex, height) and training days, set up in a skippable onboarding
