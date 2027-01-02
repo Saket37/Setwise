@@ -454,7 +454,7 @@ fun TemplateCard(
     val rest = buildList {
         if (template.moreExerciseCount > 0) add(stringResource(R.string.more_count, template.moreExerciseCount))
         template.lastUsedDaysAgo?.let { add(relativeDaysText(it)) }
-    }.joinToString("") { " · $it" }
+    }.joinToString(" · ").let { if (exercises.isEmpty() || it.isEmpty()) it else " · $it" }
 
     SetwiseListCard(
         onClick = { onAction(HomeAction.OnTemplateClick(template.id)) },

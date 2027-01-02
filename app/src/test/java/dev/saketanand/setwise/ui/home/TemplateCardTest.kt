@@ -35,6 +35,14 @@ class TemplateCardTest {
         compose.onNodeWithText(" · ", substring = true, useUnmergedTree = true).assertDoesNotExist()
     }
 
+    /** Its only exercise was deleted from the library. */
+    @Test
+    fun aTemplateLeftWithoutExercisesShowsOnlyWhen() {
+        show(template(emptyList(), more = 0, lastUsedDaysAgo = 4))
+
+        compose.onNodeWithText("4 days ago", useUnmergedTree = true).assertExists()
+    }
+
     private fun show(template: TemplateUi) = compose.setContent {
         SetwiseTheme { TemplateCard(template, onAction = {}, modifier = Modifier.width(320.dp)) }
     }
