@@ -28,10 +28,7 @@ class ExerciseSeeder(
         try {
             val seededVersion = seedPreferences.exerciseSeedVersion()
 
-            val seedFile = withContext(ioDispatcher) {
-                val text = context.assets.open(SEED_FILE).bufferedReader().use { it.readText() }
-                json.decodeFromString<ExerciseSeedFile>(text)
-            }
+            val seedFile = readSeedFile()
             if (seedFile.version <= seededVersion) return
 
             val renamed = seedFile.renames.sumOf { exerciseDao.renameBuiltIn(it.from, it.to) }
@@ -46,6 +43,14 @@ class ExerciseSeeder(
             // Don't crash the app over the seed; the list stays empty and Logcat says why.
             Log.e(TAG, "Exercise seeding failed", e)
         }
+    }
+
+    /** Built-in exercises' old names and what they're called now (a backup may have the old ones). */
+    suspend fun renames(): Map<String, String> = readSeedFile().renames.associate { it.from to it.to }
+
+    private suspend fun readSeedFile(): ExerciseSeedFile = withContext(ioDispatcher) {
+        val text = context.assets.open(SEED_FILE).bufferedReader().use { it.readText() }
+        json.decodeFromString<ExerciseSeedFile>(text)
     }
 
     private companion object {

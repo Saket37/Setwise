@@ -61,10 +61,11 @@ class PlateauNoteWriter(private val model: OnDeviceModel) {
 
         /** One fact per line, numbers written once and exactly. */
         fun factLines(exerciseName: String, plateau: Plateau, last: ExerciseSession): String {
+            val added = plateau.addedKg?.let { " with +${it.kgNumber()} kg" }.orEmpty()
             val best = when (plateau.measure) {
                 Measure.Weight -> "estimated 1RM about ${plateau.best.roundToInt()} kg"
-                Measure.Reps -> "most reps about ${plateau.best.roundToInt()}"
-                Measure.Seconds -> "longest hold about ${plateau.best.roundToInt()} s"
+                Measure.Reps -> "most reps$added about ${plateau.best.roundToInt()}"
+                Measure.Seconds -> "longest hold$added about ${plateau.best.roundToInt()} s"
             }
             val perWeek = (plateau.sessions.toDouble() / plateau.weeks.coerceAtLeast(1)).roundToInt()
             return listOfNotNull(
@@ -72,14 +73,15 @@ class PlateauNoteWriter(private val model: OnDeviceModel) {
                 "Best: $best, flat for ${plateau.weeks} weeks",
                 // "Even with 2 a week" only reads right when it's often.
                 "Sessions in those weeks: ${plateau.sessions}" + if (perWeek >= 2) " (about $perWeek a week)" else "",
-                lastSession(last, plateau.measure)?.let { "Last session: $it" },
+                lastSession(last, plateau)?.let { "Last session: $it" },
                 "Ideas: ${if (plateau.measure == Measure.Weight) IDEAS_WEIGHT else IDEAS_OTHER}",
             ).joinToString("\n")
         }
 
-        /** The working sets (at the top weight): "40 kg x 6, 6, 5", "10, 9, 8 reps", "45, 40 s". */
-        private fun lastSession(session: ExerciseSession, measure: Measure): String? {
-            val top = session.sets.maxOfOrNull { it.weightKg ?: 0.0 } ?: return null
+        /** The working sets (at the top weight, or the one the plateau is about): "40 kg x 6, 6, 5", "10, 9, 8 reps", "45, 40 s". */
+        private fun lastSession(session: ExerciseSession, plateau: Plateau): String? {
+            val measure = plateau.measure
+            val top = plateau.addedKg ?: session.sets.maxOfOrNull { it.weightKg ?: 0.0 } ?: return null
             val working = session.sets.filter { abs((it.weightKg ?: 0.0) - top) < 1e-6 }
             val amounts = working.mapNotNull { if (measure == Measure.Seconds) it.durationSec else it.reps }
             if (amounts.isEmpty()) return null

@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -129,12 +128,7 @@ fun SetwiseNavHost(
             ImportScreenRoot(
                 shared = SharedImport(route.sharedText, route.sharedFile, route.sharedImages),
                 onBack = { navController.popBackStack() },
-                onOpenHistory = {
-                    navController.navigate(Route.History) {
-                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                        launchSingleTop = true
-                    }
-                },
+                onOpenHistory = { navController.finishInTab(Route.History) },
             )
         }
 

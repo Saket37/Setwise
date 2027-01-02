@@ -88,6 +88,77 @@ class CreateExerciseViewModelTest {
     }
 
     @Test
+    fun `a new name drops what was suggested for the old one`() = runTest(dispatcher) {
+        val vm = viewModel(name = "side plank with a dumbbell")
+        assertEquals(listOf(ExerciseKindOption.Timed, "Core", "Dumbbell"), vm.state.value.run { listOf(kind, muscleGroup, equipment) })
+
+        vm.onAction(CreateExerciseAction.OnNameChange("zercher squat")) // says nothing about equipment
+        advanceUntilIdle()
+        assertEquals(listOf(ExerciseKindOption.WeightReps, "Quads", "Barbell"), vm.state.value.run { listOf(kind, muscleGroup, equipment) })
+
+        vm.onAction(CreateExerciseAction.OnNameChange("jefferson thing")) // says nothing at all
+        advanceUntilIdle()
+        assertEquals(null, vm.state.value.muscleGroup)
+        assertEquals(null, vm.state.value.suggestionSource)
+        assertFalse("with a muscle group from another name", vm.state.value.canCreate)
+    }
+
+    @Test
+    fun `a new name keeps what the user picked and the rest they set`() = runTest(dispatcher) {
+        val vm = viewModel(name = "db bench press")
+        vm.onAction(CreateExerciseAction.OnMuscleGroupClick("Triceps"))
+        vm.onAction(CreateExerciseAction.OnKindClick(ExerciseKindOption.Bodyweight))
+        vm.onAction(CreateExerciseAction.OnRestChange(+1))
+        advanceUntilIdle()
+        val rest = vm.state.value.restSec
+
+        vm.onAction(CreateExerciseAction.OnNameChange("jefferson thing"))
+        advanceUntilIdle()
+
+        assertEquals(listOf(ExerciseKindOption.Bodyweight, "Triceps", rest), vm.state.value.run { listOf(kind, muscleGroup, restSec) })
+    }
+
+    @Test
+    fun `a rest set by hand stays when a new name changes the type`() = runTest(dispatcher) {
+        val vm = viewModel(name = "side plank with a dumbbell") // a timed hold: 1:00
+        vm.onAction(CreateExerciseAction.OnRestChange(+2))
+        vm.onAction(CreateExerciseAction.OnNameChange("jefferson thing")) // says nothing, as when typing a new name
+        advanceUntilIdle()
+        assertEquals(ExerciseKindOption.WeightReps to 90, vm.state.value.run { kind to restSec })
+
+        vm.onAction(CreateExerciseAction.OnNameChange("treadmill thing"))
+        advanceUntilIdle()
+        assertEquals(ExerciseKindOption.Cardio to 0, vm.state.value.run { kind to restSec }) // no rest to see or set
+
+        vm.onAction(CreateExerciseAction.OnNameChange("side plank with a dumbbell"))
+        advanceUntilIdle()
+        assertEquals(ExerciseKindOption.Timed to 90, vm.state.value.run { kind to restSec })
+
+        // A type picked by hand brings its own, and that one isn't the user's.
+        vm.onAction(CreateExerciseAction.OnKindClick(ExerciseKindOption.Bodyweight))
+        advanceUntilIdle()
+        assertEquals(90, vm.state.value.restSec)
+        vm.onAction(CreateExerciseAction.OnKindClick(ExerciseKindOption.WeightReps))
+        advanceUntilIdle()
+        assertEquals(120, vm.state.value.restSec)
+    }
+
+    @Test
+    fun `a rest set by hand doesn't hide where the suggestion is from, picking all of it does`() = runTest(dispatcher) {
+        val vm = viewModel(name = "zercher squat")
+        vm.onAction(CreateExerciseAction.OnRestChange(+1))
+        vm.onAction(CreateExerciseAction.OnKindClick(ExerciseKindOption.WeightReps))
+        vm.onAction(CreateExerciseAction.OnRestChange(+1))
+        vm.onAction(CreateExerciseAction.OnMuscleGroupClick("Back"))
+        advanceUntilIdle()
+        assertEquals(SuggestionSource.Keywords, vm.state.value.suggestionSource) // the equipment still is
+
+        vm.onAction(CreateExerciseAction.OnEquipmentClick("Dumbbell"))
+        advanceUntilIdle()
+        assertEquals(null, vm.state.value.suggestionSource)
+    }
+
+    @Test
     fun `with the model, its details are suggested`() = runTest(dispatcher) {
         model.availability = ModelAvailability.Ready
         model.answer = { """{"muscleGroup": "Shoulders", "logging": "timed hold", "equipment": "Bodyweight"}""" }

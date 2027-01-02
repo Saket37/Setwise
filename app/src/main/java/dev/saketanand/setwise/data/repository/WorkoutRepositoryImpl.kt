@@ -18,6 +18,7 @@ import dev.saketanand.setwise.domain.model.CardioValues
 import dev.saketanand.setwise.domain.model.ExerciseSession
 import dev.saketanand.setwise.domain.model.ExerciseType
 import dev.saketanand.setwise.domain.model.FinishedWorkout
+import dev.saketanand.setwise.domain.model.FinishedWorkoutStamp
 import dev.saketanand.setwise.domain.model.LoggedSet
 import dev.saketanand.setwise.domain.model.LoggedSetRecord
 import dev.saketanand.setwise.domain.model.RemovedSet
@@ -201,12 +202,14 @@ class WorkoutRepositoryImpl(
             updated
         }
 
-    override suspend fun finishEditing(workoutId: Long, exerciseIds: Collection<Long>): Boolean =
+    override suspend fun finishEditing(workoutId: Long, exerciseIds: Collection<Long>, keepOpenSets: Boolean): Boolean =
         database.withTransaction {
             if (workoutDao.clearEstimates(workoutId) == 0) return@withTransaction false
-            workoutDao.deleteIncompleteSets(workoutId)
-            workoutDao.deleteExercisesWithoutSets(workoutId)
-            workoutDao.workoutExerciseIds(workoutId).forEach { renumberSets(it) }
+            if (!keepOpenSets) {
+                workoutDao.deleteIncompleteSets(workoutId)
+                workoutDao.deleteExercisesWithoutSets(workoutId)
+                workoutDao.workoutExerciseIds(workoutId).forEach { renumberSets(it) }
+            }
             // Exercises removed while editing count too: later workouts' records were measured against them.
             markRecordsFrom((exerciseIds + workoutDao.exerciseIdsOf(workoutId)).distinct(), workoutDao.startedAtOf(workoutId) ?: 0)
             true
@@ -226,13 +229,13 @@ class WorkoutRepositoryImpl(
         if (recordSetIds.isNotEmpty()) workoutDao.markPersonalRecords(recordSetIds)
     }
 
-    override suspend fun deleteFinishedWorkout(workoutId: Long): Boolean =
+    override suspend fun deleteFinishedWorkout(workoutId: Long, exerciseIds: Collection<Long>): Boolean =
         database.withTransaction {
             val startedAt = workoutDao.startedAtOf(workoutId) ?: return@withTransaction false
-            val exerciseIds = workoutDao.exerciseIdsOf(workoutId)
+            val affected = (exerciseIds + workoutDao.exerciseIdsOf(workoutId)).distinct()
             if (workoutDao.deleteFinishedWorkout(workoutId) == 0) return@withTransaction false
             // Later records were measured against this workout's sets.
-            markRecordsFrom(exerciseIds, startedAt)
+            markRecordsFrom(affected, startedAt)
             true
         }
 
@@ -254,6 +257,13 @@ class WorkoutRepositoryImpl(
 
     override suspend fun setCalories(workoutId: Long, estimate: CalorieEstimate, source: String) =
         workoutDao.setCalories(workoutId, estimate.kcal, estimate.intensity.storedName, source)
+
+    override fun observeFinishedStamps(): Flow<List<FinishedWorkoutStamp>> = workoutDao.observeFinishedStamps().map { rows ->
+        rows.map { FinishedWorkoutStamp(it.id, Instant.ofEpochMilli(it.startedAt), Instant.ofEpochMilli(it.endedAt), it.calories, it.caloriesSource) }
+    }
+
+    override suspend fun getFinishedContents(from: Instant): Map<Long, String> =
+        workoutDao.getFinishedContents(from.toEpochMilli()).associate { it.id to it.content }
 
     override suspend fun logSets(
         workoutId: Long,

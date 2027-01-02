@@ -6,6 +6,7 @@ import dev.saketanand.setwise.domain.model.CardioEntry
 import dev.saketanand.setwise.domain.model.CardioValues
 import dev.saketanand.setwise.domain.model.ExerciseSession
 import dev.saketanand.setwise.domain.model.FinishedWorkout
+import dev.saketanand.setwise.domain.model.FinishedWorkoutStamp
 import dev.saketanand.setwise.domain.model.LoggedSetRecord
 import dev.saketanand.setwise.domain.model.RemovedSet
 import dev.saketanand.setwise.domain.model.SetFact
@@ -31,10 +32,12 @@ open class StubWorkoutRepository : WorkoutRepository {
     override suspend fun renameWorkout(workoutId: Long, name: String) = Unit
     override fun observeWorkoutsWithoutCalories(): Flow<List<Long>> = flowOf(emptyList())
     override suspend fun setCalories(workoutId: Long, estimate: CalorieEstimate, source: String) = Unit
+    override fun observeFinishedStamps(): Flow<List<FinishedWorkoutStamp>> = flowOf(emptyList())
+    override suspend fun getFinishedContents(from: Instant): Map<Long, String> = emptyMap()
     override suspend fun setInsight(workoutId: Long, insight: String) = Unit
     override suspend fun logSets(workoutId: Long, workoutExerciseId: Long?, exerciseId: Long, sets: List<SetFact>, completedAt: Instant): Long =
         workoutExerciseId ?: 0
-    override suspend fun deleteFinishedWorkout(workoutId: Long): Boolean = false
+    override suspend fun deleteFinishedWorkout(workoutId: Long, exerciseIds: Collection<Long>): Boolean = false
     override fun observeCardioEntry(workoutExerciseId: Long): Flow<CardioEntry?> = flowOf(null)
     override suspend fun logCardio(workoutExerciseId: Long, values: CardioValues, completedAt: Instant) = Unit
     override fun observeStats(from: Instant, to: Instant): Flow<WorkoutStats> =
@@ -56,5 +59,5 @@ open class StubWorkoutRepository : WorkoutRepository {
     override suspend fun getTrainingLog(): List<LoggedSetRecord> = emptyList()
     override suspend fun importWorkout(name: String, startedAt: Instant, endedAt: Instant, exercises: List<Pair<Long, List<SharedSet>>>): Long = 0
     override suspend fun hasWorkoutStartedAt(startedAt: Instant): Boolean = false
-    override suspend fun finishEditing(workoutId: Long, exerciseIds: Collection<Long>): Boolean = true
+    override suspend fun finishEditing(workoutId: Long, exerciseIds: Collection<Long>, keepOpenSets: Boolean): Boolean = true
 }
