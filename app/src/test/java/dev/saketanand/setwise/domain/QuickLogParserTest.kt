@@ -82,6 +82,47 @@ class QuickLogParserTest {
     }
 
     @Test
+    fun `a weight belongs to the sets on its side of a comma`() {
+        check("bench 2x10, 60kg 3x8, 80kg 3x5", "bench", reps(10, 10) + kg(60.0, 8, 3) + kg(80.0, 5, 3))
+        check("bench 3x8 at 60, 80kg 3x5, 90kg 3x3", "bench", kg(60.0, 8, 3) + kg(80.0, 5, 3) + kg(90.0, 3, 3))
+        check("bench 3x8 60kg, 80kg 3x5", "bench", kg(60.0, 8, 3) + kg(80.0, 5, 3))
+        listOf("pull ups 3x8, 10kg 3x5", "pull ups 3x8; +10kg 3x5", "pull ups 3x8 - 10kg 3x5", "pull ups three sets of eight, ten kilos three sets of five")
+            .forEach { check(it, "pull ups", reps(8, 8, 8) + kg(10.0, 5, 3)) }
+        check("plank 3x45s, 10kg 2x30s", "plank", secs(45, 3) + List(2) { SetFact(10.0, null, 30) })
+        val warmUpFirst = reps(12) + kg(60.0, 8) + kg(65.0, 6)
+        listOf("bench 12 reps, 60kg 8 reps, 65kg 6 reps", "bench 12 reps, 8 reps 60kg, 6 reps 65kg", "bench 12 reps, 60kg x 8, 65kg x 6")
+            .forEach { check(it, "bench", warmUpFirst) }
+        // Nothing else between the commas: across them.
+        listOf("bench 3x8, 60kg", "bench 60kg, 3x8", "bench: 60kg - 3x8", "bench sixty kilos, three sets of eight", "bench 3 sets, 8 reps, 60kg")
+            .forEach { check(it, "bench", kg(60.0, 8, 3)) }
+        listOf("bench 3x8, 60kg, 3x5, 80kg", "bench 60kg, 3x8, 80kg, 3x5").forEach { check(it, "bench", kg(60.0, 8, 3) + kg(80.0, 5, 3)) }
+    }
+
+    @Test
+    fun `which number is the sets`() {
+        listOf(
+            "bench for three sets of eight at sixty", "bench for 3x8 at 60", "bench 60 for 3 sets of 8", "bench 60kg for 3 sets of 8", "bench at 60 for 3 sets of 8 reps",
+            "bench 60 for 3x8", "bench 60 for 8 x 3", "bench 60 for 8 for 3 sets", "bench 8 reps at 60kg x 3", "bench 8 reps at 60 x 3", "bench 8 reps 60kg x 3 sets",
+        ).forEach { check(it, "bench", kg(60.0, 8, 3)) }
+        check("pull ups for 3 sets of 8", "pull ups", reps(8, 8, 8))
+        listOf("deadlift 140 for 3 x 5 sets", "deadlift 140kg for 3 reps x 5", "deadlift 140 for 3 reps x 5 sets", "deadlift 140 for 5 x 3 reps")
+            .forEach { check(it, "deadlift", kg(140.0, 3, 5)) }
+        listOf("deadlift 140 for 3 x 5", "deadlift 140 for 3 x 5 reps", "deadlift 3 x 5 sets at 140").forEach { check(it, "deadlift", kg(140.0, 5, 3)) }
+        // "reps" after a list is the last one's too.
+        check("squat 100kg 5,5,5 reps", "squat", kg(100.0, 5, 3))
+        check("bench 80kg x 8, 8, 7 reps", "bench", kg(80.0, 8, 2) + kg(80.0, 7))
+    }
+
+    @Test
+    fun `a last set that's some kg more or less is named, not logged`() {
+        listOf("+5kg", "5kg less", "with 5kg less", "2.5kg heavier").forEach { change ->
+            val parse = QuickLogParser.parse("bench 3x8 at 60, last one $change")
+            assertEquals(change, kg(60.0, 8, 3), parse.sets)
+            assertTrue(change, parse.leftover.any { it.contains(Regex("\\d")) } && "last" in parse.leftover)
+        }
+    }
+
+    @Test
     fun `bodyweight reps and timed holds`() {
         check("pullups 3x10", "pullups", reps(10, 10, 10))
         check("dips x12 x12 x10", "dips", reps(12, 12, 10))
