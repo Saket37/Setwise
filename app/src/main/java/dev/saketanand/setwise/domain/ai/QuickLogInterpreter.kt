@@ -7,10 +7,13 @@ import dev.saketanand.setwise.domain.model.CardioValues
 import dev.saketanand.setwise.domain.model.Exercise
 import dev.saketanand.setwise.domain.model.ExerciseNames
 import dev.saketanand.setwise.domain.model.ExerciseType
+import dev.saketanand.setwise.domain.model.QuickLogParse
 import dev.saketanand.setwise.domain.model.QuickLogParser
 import dev.saketanand.setwise.domain.model.SetFact
 import dev.saketanand.setwise.domain.model.WorkoutSession
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.serialization.Serializable
 
 /** The exercise a quick-log line is about: in the workout already ([workoutExerciseId]) or not. */
@@ -23,8 +26,20 @@ data class QuickLogTarget(
 
 /** What a quick-log line means, for the "Understood as" card; nothing is logged until confirmed. */
 sealed interface QuickLogResult {
-    data class Sets(val target: QuickLogTarget, val sets: List<SetFact>, val source: SuggestionSource) : QuickLogResult
-    data class Cardio(val target: QuickLogTarget, val values: CardioValues) : QuickLogResult
+    /**
+     * @param unread words of the line that aren't in [sets] ("felt easy"), to say so.
+     * @param next the rest of the line, about another exercise ("treadmill 30 min"), to read next.
+     */
+    data class Sets(
+        val target: QuickLogTarget,
+        val sets: List<SetFact>,
+        val source: SuggestionSource,
+        val unread: String? = null,
+        val next: String? = null,
+    ) : QuickLogResult
+
+    /** [unread] and [next] as in [Sets]. */
+    data class Cardio(val target: QuickLogTarget, val values: CardioValues, val unread: String? = null, val next: String? = null) : QuickLogResult
 
     /**
      * [exerciseWords]: the name it couldn't match ("zercher"); [rest]: the line without it
@@ -58,8 +73,12 @@ class QuickLogInterpreter(
     private val model: OnDeviceModel,
     private val assistant: ExerciseAssistant,
 ) {
+    private val codeOnly by lazy { QuickLogInterpreter(NoModel, ExerciseAssistant(NoModel)) }
 
     /**
+     * A line about two exercises ("bench 3x8 at 60, treadmill 30 min") is read up to the second
+     * one; the result's `next` is the rest.
+     *
      * @param openWorkoutExerciseId the exercise card that's open: the target when no exercise is
      *   named ("60 for 8").
      * @param recent exercises from finished workouts: "bench" is the bench press they do, before
@@ -74,19 +93,50 @@ class QuickLogInterpreter(
     ): QuickLogResult {
         // Spoken numbers as digits, so the model's numbers can be checked against the line's.
         val line = QuickLogParser.withDigits(text)
-        val parse = QuickLogParser.parse(line)
-        val target = target(parse.exercisePhrase, session, openWorkoutExerciseId, recent, library)
-            ?: return notFound(parse.exercisePhrase, line)
-        val exercise = target.exercise
-
-        if (exercise.type == ExerciseType.CARDIO) {
-            val cardio = parse.cardio ?: return QuickLogResult.NotUnderstood(QuickLogResult.Reason.NothingToLog)
-            return QuickLogResult.Cardio(target, cardio)
+        // Code alone says where the line goes on to another exercise: no model call per word.
+        val exerciseOf: suspend (String) -> Exercise? = { codeOnly.target(it, session, null, recent, library)?.exercise }
+        val (first, next) = QuickLogParser.splits(line).firstOrNull { (first, next) ->
+            isAboutOneExercise(QuickLogParser.parse(first), exerciseOf) && isForAnother(QuickLogParser.parse(next), exerciseOf)
+        } ?: (line to null)
+        return when (val result = read(first, session, openWorkoutExerciseId, recent, library)) {
+            is QuickLogResult.Sets -> result.copy(next = next)
+            is QuickLogResult.Cardio -> result.copy(next = next)
+            // Its exercise is picked first; then the sets, and what comes after them.
+            is QuickLogResult.NotUnderstood -> result.copy(rest = result.rest?.let { listOfNotNull(it, next).joinToString(" ") })
         }
+    }
+
+    /** Numbers alone are only sets for a bodyweight exercise: "pull ups 10, 8", but not the "45" of "db 45 bench 3x8". */
+    private suspend fun isAboutOneExercise(first: QuickLogParse, exerciseOf: suspend (String) -> Exercise?): Boolean =
+        first.hasSomething || first.exercisePhrase?.let { exerciseOf(it) }?.type == ExerciseType.BODYWEIGHT
+
+    /** It names an exercise, and has something to log for one of its kind. */
+    private suspend fun isForAnother(next: QuickLogParse, exerciseOf: suspend (String) -> Exercise?): Boolean =
+        when (next.exercisePhrase?.let { exerciseOf(it) }?.type) {
+            null -> false
+            ExerciseType.CARDIO -> next.cardio != null
+            ExerciseType.BODYWEIGHT -> next.hasNumbers
+            ExerciseType.STRENGTH -> next.sets.isNotEmpty() || next.sameAsLastTime
+        }
+
+    private suspend fun read(line: String, session: WorkoutSession, openId: Long?, recent: List<Exercise>, library: List<Exercise>): QuickLogResult {
+        val parse = QuickLogParser.parse(line)
+        val target = target(parse.exercisePhrase, session, openId, recent, library)
+            ?: return notFound(parse.exercisePhrase, line)
+        if (target.exercise.type == ExerciseType.CARDIO) {
+            val cardio = parse.cardio ?: return QuickLogResult.NotUnderstood(QuickLogResult.Reason.NothingToLog)
+            return QuickLogResult.Cardio(target, cardio, unread = parse.unread)
+        }
+        return readSets(line, parse, target, session)
+    }
+
+    private suspend fun readSets(line: String, parse: QuickLogParse, target: QuickLogTarget, session: WorkoutSession): QuickLogResult {
+        val exercise = target.exercise
         if (parse.sameAsLastTime) {
             val previous = session.exercises.firstOrNull { it.id == target.workoutExerciseId }?.previousSets.orEmpty()
             if (previous.isEmpty()) return QuickLogResult.NotUnderstood(QuickLogResult.Reason.NoLastTime)
-            return QuickLogResult.Sets(target, previous.map { SetFact(it.weightKg, it.reps, it.durationSec) }, SuggestionSource.Keywords)
+            val sets = previous.map { SetFact(it.weightKg, it.reps, it.durationSec) }
+            return QuickLogResult.Sets(target, sets, SuggestionSource.Keywords, unread = parse.unread)
         }
         if (parse.isComplete) return QuickLogResult.Sets(target, parse.sets.fitTo(exercise), SuggestionSource.Keywords)
 
@@ -100,7 +150,7 @@ class QuickLogInterpreter(
 
         // Words the parser couldn't place ("last one", "twice"): the model, if it's there.
         modelSets(line, exercise, parse.sets)?.let { return QuickLogResult.Sets(target, it.fitTo(exercise), SuggestionSource.Model) }
-        if (parse.sets.isNotEmpty()) return QuickLogResult.Sets(target, parse.sets.fitTo(exercise), SuggestionSource.Keywords)
+        if (parse.sets.isNotEmpty()) return QuickLogResult.Sets(target, parse.sets.fitTo(exercise), SuggestionSource.Keywords, unread = parse.unread)
         return QuickLogResult.NotUnderstood(QuickLogResult.Reason.NothingToLog)
     }
 
@@ -220,6 +270,14 @@ class QuickLogInterpreter(
             {"sets": [{"weightKg": 50, "reps": 10, "seconds": 0}, {"weightKg": 50, "reps": 10, "seconds": 0}, {"weightKg": 40, "reps": 12, "seconds": 0}]}
         """.trimIndent()
     }
+}
+
+/** For what code decides alone. */
+private object NoModel : OnDeviceModel {
+    override suspend fun availability() = ModelAvailability.Unavailable
+    override fun download(): Flow<ModelDownload> = emptyFlow()
+    override suspend fun generate(request: ModelRequest): String = error("No model")
+    override suspend fun <T : Any> generate(request: ModelRequest, output: ModelOutput<T>): T? = null
 }
 
 /** Sets fitted to how the exercise is logged: a timed hold's lone number is seconds, not reps. */

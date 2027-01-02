@@ -221,6 +221,12 @@ private fun QuickLogCard(preview: QuickLogPreview, onAction: (ActiveWorkoutActio
             Text(cardio.summary(), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
         }
         preview.sets.forEachIndexed { index, set -> QuickLogSetRow(number = index + 1, set = set) }
+        preview.unread?.let { words ->
+            Text(stringResource(R.string.quick_log_unread, words), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        }
+        preview.next?.let { line ->
+            Text(stringResource(R.string.quick_log_next, line), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SetwiseButton(
                 text = stringResource(R.string.quick_log_edit),
@@ -317,7 +323,7 @@ private fun QuickLogResult.Reason.messageRes() = when (this) {
 @Composable
 private fun QuickLogSectionPreview() = SetwisePreview(padding = 0.dp) {
     QuickLogSection(
-        field = rememberTextFieldState("ohp 3 sets of 6 at 40, last one 37.5 for 8"),
+        field = rememberTextFieldState("ohp 3 sets of 6 at 40, last one 37.5 for 8 felt easy, treadmill 30 min"),
         quickLog = QuickLogUi(
             preview = QuickLogPreview(
                 exerciseName = "Overhead Press (Barbell)",
@@ -326,6 +332,8 @@ private fun QuickLogSectionPreview() = SetwisePreview(padding = 0.dp) {
                 kind = SetKind.WeightReps,
                 sets = listOf(SetFact(40.0, 6, null), SetFact(40.0, 6, null), SetFact(37.5, 8, null)),
                 byModel = true,
+                unread = "felt easy",
+                next = "treadmill 30 min",
             ),
         ),
         isFieldFocused = false,

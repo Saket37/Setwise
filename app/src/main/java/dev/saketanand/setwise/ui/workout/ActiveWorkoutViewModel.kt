@@ -307,7 +307,10 @@ class ActiveWorkoutViewModel(
         overlays.update { it.copy(quickLog = QuickLogUi()) }
     }
 
-    /** The waiting line's sets ("3x5"), read for the exercise just picked or created: "Understood as" again. */
+    /**
+     * The waiting line's sets ("3x5"), read for the exercise just picked or created: "Understood as"
+     * again. Or the rest of a line, once its first exercise is in the workout.
+     */
     private suspend fun readFoundExercise(sets: String, workoutExerciseId: Long) {
         val current = workoutRepository.observeSession(workoutId).first { session -> session?.exercises?.any { it.id == workoutExerciseId } == true }
             ?: return
@@ -516,6 +519,8 @@ class ActiveWorkoutViewModel(
                 kind = target.exercise.setKind,
                 sets = sets,
                 byModel = source == SuggestionSource.Model,
+                unread = unread,
+                next = next,
             ),
         )
         is QuickLogResult.Cardio -> QuickLogUi(
@@ -525,16 +530,22 @@ class ActiveWorkoutViewModel(
                 isInWorkout = target.workoutExerciseId != null,
                 kind = SetKind.Cardio,
                 cardio = values,
+                unread = unread,
+                next = next,
             ),
         )
     }
 
-    /** Adds what the card shows, through the write queue (after any edit typed just before). */
+    /**
+     * Adds what the card shows, through the write queue (after any edit typed just before). What the
+     * line says about a next exercise stays in the bar, and is read once this one is added.
+     */
     private fun confirmQuickLog() {
         val result = pendingQuickLog ?: return
+        val next = overlays.value.quickLog.preview?.next
         pendingQuickLog = null
         overlays.update { it.copy(quickLog = QuickLogUi()) }
-        eventChannel.trySend(ActiveWorkoutEvent.QuickLogAdded)
+        eventChannel.trySend(ActiveWorkoutEvent.QuickLogAdded(next))
         write {
             val now = dateProvider.now()
             val itemId = when (result) {
@@ -550,6 +561,8 @@ class ActiveWorkoutViewModel(
             }
             // Open what was just logged, so it can be checked or changed.
             savedStateHandle[KEY_EXPANDED] = itemId
+            // Not in the write queue: the model may take a second or two, and ticking off sets can't wait.
+            if (next != null) viewModelScope.launch { readFoundExercise(next, itemId) }
         }
     }
 

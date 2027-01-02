@@ -545,6 +545,46 @@ class ActiveWorkoutViewModelTest {
     }
 
     @Test
+    fun `a line's second exercise is read once the first is added, and added on its own`() = runTest(dispatcher) {
+        val vm = viewModel()
+        val events = mutableListOf<ActiveWorkoutEvent>()
+        backgroundScope.launch { vm.events.collect { events += it } }
+
+        vm.onAction(ActiveWorkoutAction.OnQuickLogSubmit("bench 3x8 at 60 felt easy, treadmill 30 min"))
+        val first = vm.state.value.quickLog.preview!!
+        assertEquals(listOf("Bench Press", "felt easy", "treadmill 30 min"), listOf(first.exerciseName, first.unread, first.next))
+
+        vm.onAction(ActiveWorkoutAction.OnQuickLogConfirm)
+        assertEquals(listOf<ActiveWorkoutEvent>(ActiveWorkoutEvent.QuickLogAdded("treadmill 30 min")), events)
+        vm.onAction(ActiveWorkoutAction.OnQuickLogEdited("treadmill 30 min")) // as the bar says when it's filled
+        val second = vm.state.value.quickLog.preview!!
+        assertEquals("Treadmill" to null, second.exerciseName to second.next)
+        assertTrue(repository.cardio.isEmpty()) // nothing until confirmed
+
+        vm.onAction(ActiveWorkoutAction.OnQuickLogConfirm)
+        assertEquals(listOf(Triple(BENCH, 10L, List(3) { SetFact(60.0, 8, null) })), repository.loggedSets)
+        assertEquals(listOf(500L to CardioValues(1_800)), repository.cardio)
+        assertEquals(ActiveWorkoutEvent.QuickLogAdded(null), events.last())
+        assertEquals(null, vm.state.value.quickLog.preview)
+    }
+
+    @Test
+    fun `a set can be ticked off while the model reads the rest of a line`() = runTest(dispatcher) {
+        val vm = viewModel()
+        model.availability = ModelAvailability.Ready
+        model.thinkingMs = 2_000
+        vm.onAction(ActiveWorkoutAction.OnQuickLogSubmit("bench 3x8 at 60, press 40 for 6, 6, 5"))
+        assertEquals("press 40 for 6, 6, 5", vm.state.value.quickLog.preview?.next)
+        assertEquals(0, model.requests.size) // code alone finds where the press begins
+        vm.onAction(ActiveWorkoutAction.OnQuickLogConfirm)
+        assertEquals(1, model.requests.size) // about the press, and still thinking
+        assertEquals(1, repository.loggedSets.size)
+
+        vm.onAction(ActiveWorkoutAction.OnSetDoneToggle(1, "60", "8"))
+        assertEquals(1, repository.completions.size)
+    }
+
+    @Test
     fun `a line it can't use says why, until it's changed`() = runTest(dispatcher) {
         val vm = viewModel()
 

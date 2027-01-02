@@ -1,0 +1,69 @@
+package dev.saketanand.setwise.data.seed
+
+import dev.saketanand.setwise.data.mapper.toDomain
+import dev.saketanand.setwise.data.mapper.toEntity
+import dev.saketanand.setwise.domain.ai.ExerciseAssistant
+import dev.saketanand.setwise.domain.ai.QuickLogInterpreter
+import dev.saketanand.setwise.domain.ai.QuickLogResult
+import dev.saketanand.setwise.domain.model.Exercise
+import dev.saketanand.setwise.domain.model.ExerciseType
+import dev.saketanand.setwise.domain.model.WorkoutSession
+import dev.saketanand.setwise.testing.FakeOnDeviceModel
+import java.io.File
+import java.time.Instant
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** Quick-log lines against the real library (assets/exercises.json), without the on-device model. */
+class QuickLogLinesTest {
+
+    private val library: List<Exercise> = Json { ignoreUnknownKeys = true }
+        .decodeFromString<ExerciseSeedFile>(File("src/main/assets/exercises.json").readText())
+        .exercises.mapIndexed { i, dto -> dto.toEntity().copy(id = i + 1L).toDomain() }
+
+    private val interpreter = FakeOnDeviceModel().let { QuickLogInterpreter(it, ExerciseAssistant(it)) }
+    private val emptyWorkout = WorkoutSession(1, "Workout", null, Instant.EPOCH, null, emptyList())
+
+    private suspend fun next(line: String): String? =
+        when (val result = interpreter.interpret(line, emptyWorkout, null, emptyList(), library)) {
+            is QuickLogResult.Sets -> result.next
+            is QuickLogResult.Cardio -> result.next
+            is QuickLogResult.NotUnderstood -> error("$line: $result")
+        }
+
+    @Test
+    fun `what's said about the sets isn't another exercise`() = runTest {
+        val said = listOf(
+            "drop set", "dropset", "warm up", "warmup", "backoff", "back off set", "easy", "felt heavy", "to failure", "paused", "pause reps", "tempo",
+            "slow", "each side", "per side", "each arm", "per arm", "left", "right", "each leg", "amrap", "rest pause", "super set", "heavier", "lighter",
+            "more", "working sets", "top set", "cluster", "partials", "last set", "rpe", "close grip", "wide", "dumbbells", "cable", "low", "good", "felt good", "one arm",
+            "with belt", "no belt", "assisted", "unassisted", "strict", "cheat",
+        )
+        val lines = said.flatMap { words -> listOf("bench press 3x8 at 60, $words 40 for 12", "lat pulldown 3x10 at 50 $words 2x10 at 40") }
+        val split = lines.filter { next(it) != null }
+        assertEquals(emptyList<String>(), split)
+    }
+
+    @Test
+    fun `short and misheard names are another exercise`() = runTest {
+        val names = listOf(
+            "squat", "squad", "ohp", "rdl", "bench", "incline bench", "dips", "pull ups", "lat pulldown", "close grip bench press",
+            "side plank", "db row", "hammer curls",
+        )
+        val missed = names.filter { next("leg press 3x8 at 100 felt good, $it 3x8 at 20") != "$it 3x8 at 20" }
+        assertEquals(emptyList<String>(), missed)
+    }
+
+    @Test
+    fun `every library exercise is found as the second one`() = runTest {
+        val missed = library.mapNotNull { exercise ->
+            val name = exercise.name.lowercase()
+            val rest = "$name ${if (exercise.type == ExerciseType.CARDIO) "20 min" else "3x8"}"
+            val found = next("leg press 3x8 at 100, $rest")
+            "$rest -> $found".takeIf { found != rest }
+        }
+        assertEquals(emptyList<String>(), missed)
+    }
+}

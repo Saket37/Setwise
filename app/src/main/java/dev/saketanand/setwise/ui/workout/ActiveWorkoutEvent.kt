@@ -15,8 +15,8 @@ sealed interface ActiveWorkoutEvent {
     /** A set was deleted: offer Undo, which puts [set] back. */
     data class SetRemoved(val set: RemovedSet) : ActiveWorkoutEvent
 
-    /** A quick-logged line was added: clear the bar. */
-    data object QuickLogAdded : ActiveWorkoutEvent
+    /** A quick-logged line was added: clear the bar, but for what's [next] in it ("treadmill 30 min"). */
+    data class QuickLogAdded(val next: String?) : ActiveWorkoutEvent
 
     /** A spoken line, as heard: goes in the quick-log bar. */
     data class QuickLogHeard(val text: String) : ActiveWorkoutEvent

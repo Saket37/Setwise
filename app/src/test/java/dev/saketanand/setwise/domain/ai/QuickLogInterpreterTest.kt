@@ -96,6 +96,88 @@ class QuickLogInterpreterTest {
         assertEquals(listOf(SetFact(60.0, 8, null)), fallback.sets) // the user checks before adding
     }
 
+    private suspend fun read(line: String, open: Long? = null) = interpreter.interpret(line, session, open, recent, library)
+
+    @Test
+    fun `a second exercise in the line isn't logged under the first, it comes next`() = runTest {
+        val benchSets = List(3) { SetFact(60.0, 8, null) }
+        val next = mapOf(
+            "bench 3x8 at 60, row 3x5 at 100" to "row 3x5 at 100",
+            "bench 3x8 at 60 then treadmill 30 min 5 km" to "treadmill 30 min 5 km",
+            "Bench: 3x8 at 60; Plank: 3x45s, Treadmill 10 min" to "plank: 3x45s, treadmill 10 min",
+            "bench three sets of eight at sixty and row three sets of five at seventy" to "row 3 sets of 5 at 70",
+            "bench 3x8 at 60, row same as last time" to "row same as last time",
+            "bench 3x8 at 60, bench 50 for 12" to "bench 50 for 12",
+        )
+        next.forEach { (line, rest) ->
+            assertEquals(line, QuickLogResult.Sets(QuickLogTarget(bench, 11, "bench"), benchSets, SuggestionSource.Keywords, next = rest), read(line))
+        }
+        // Cardio first, "same as last time" first, the open exercise first.
+        assertEquals(
+            QuickLogResult.Cardio(QuickLogTarget(treadmill, 14, "treadmill"), CardioValues(600), next = "bench 3x8 at 60"),
+            read("treadmill 10 min, bench 3x8 at 60"),
+        )
+        val again = read("bench same as last time, row 3x5 at 100") as QuickLogResult.Sets
+        assertEquals(listOf(SetFact(60.0, 8, null), SetFact(62.5, 6, null)) to "row 3x5 at 100", again.sets to again.next)
+        assertEquals(
+            QuickLogResult.Sets(QuickLogTarget(bench, 11, null), benchSets, SuggestionSource.Keywords, next = "row 3x5 at 100"),
+            read("3x8 at 60, row 3x5 at 100", open = 11),
+        )
+    }
+
+    @Test
+    fun `numbers alone go to the bodyweight exercise before them`() = runTest {
+        val pullUp = exercise(8, "Pull-up", ExerciseType.BODYWEIGHT)
+        val dip = exercise(9, "Dip", ExerciseType.BODYWEIGHT)
+        suspend fun sets(line: String) = interpreter.interpret(line, session, null, recent, library + pullUp + dip) as QuickLogResult.Sets
+
+        val two = sets("pull ups 10, 8, dips 12")
+        assertEquals(pullUp to listOf(SetFact(null, 10, null), SetFact(null, 8, null)), two.target.exercise to two.sets)
+        assertEquals("dips 12", two.next)
+        // For a weighted one they're no sets, so the line isn't split there.
+        val one = sets("barbell 45 bench 3x8")
+        assertEquals(List(3) { SetFact(null, 8, null) } to null, one.sets to one.next)
+        assertEquals(null, sets("bench 3x8 at 60 row 70").next)
+        // Nor sets for cardio: the name is said not to be read, and the sets show.
+        assertEquals("treadmill" to null, sets("bench 3x8 at 60, treadmill 2x10").let { it.unread to it.next })
+    }
+
+    @Test
+    fun `a second exercise needs no model, and isn't given to it`() = runTest {
+        model.availability = ModelAvailability.Ready
+        model.answer = { setsJson(60.0 to 8, 100.0 to 5) }
+
+        assertEquals("row 3x5 at 100", (read("bench 3x8 at 60, row 3x5 at 100") as QuickLogResult.Sets).next)
+        assertTrue(model.requests.isEmpty())
+    }
+
+    @Test
+    fun `words that aren't in the sets are named`() = runTest {
+        suspend fun unread(line: String) = when (val result = read(line)) {
+            is QuickLogResult.Sets -> result.unread to result.next
+            is QuickLogResult.Cardio -> result.unread to result.next
+            is QuickLogResult.NotUnderstood -> error("$line: $result")
+        }
+        assertEquals("felt easy" to null, unread("bench 3x8 at 60, felt easy"))
+        assertEquals("65" to null, unread("bench same as last time but 65"))
+        assertEquals("outside" to null, unread("treadmill 30 min outside"))
+        assertEquals("zercher squat" to null, unread("bench 3x8 at 60, zercher squat 3x5 at 80")) // not in the library: said, and its sets show
+        assertEquals("felt easy" to "row 3x5 at 100", unread("bench 3x8 at 60 felt easy, row 3x5 at 100"))
+        assertEquals(null to null, unread("bench 3x8 at 60, last one 55 for 10"))
+        // The model placed them.
+        model.availability = ModelAvailability.Ready
+        model.answer = { setsJson(60.0 to 8, 60.0 to 8, 60.0 to 7) }
+        assertEquals(null to null, unread("bench 60 for 8, 8, 7"))
+    }
+
+    @Test
+    fun `an exercise it doesn't know keeps the next one for after it's picked`() = runTest {
+        val unknown = read("zercher 3x5 at 80, bench 3x8 at 60") as QuickLogResult.NotUnderstood
+
+        assertEquals(QuickLogResult.Reason.UnknownExercise to "zercher", unknown.reason to unknown.exerciseWords)
+        assertEquals("3x5 at 80, bench 3x8 at 60", unknown.rest)
+    }
+
     @Test
     fun `an exercise not in the workout is one done before, then any in the library`() = runTest {
         val frontSquat = exercise(6, "Front Squat (Barbell)")

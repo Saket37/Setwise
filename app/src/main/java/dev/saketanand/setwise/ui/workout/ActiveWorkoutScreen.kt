@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Icon
@@ -189,8 +188,8 @@ fun ActiveWorkoutScreenRoot(
                 if (result == SnackbarResult.ActionPerformed) viewModel.onAction(ActiveWorkoutAction.OnUndoRemoveSet(event.set))
             }
             is ActiveWorkoutEvent.QuickLogHeard -> quickLogField.setTextAndPlaceCursorAtEnd(event.text)
-            ActiveWorkoutEvent.QuickLogAdded -> {
-                quickLogField.clearText()
+            is ActiveWorkoutEvent.QuickLogAdded -> {
+                quickLogField.setTextAndPlaceCursorAtEnd(event.next.orEmpty())
                 focusManager.clearFocus()
             }
         }

@@ -16,8 +16,12 @@ data class QuickLogParse(
     /** Whole numbers on their own, read as nothing ("pull ups 10, 8, 6"). */
     val bare: List<Int> = emptyList(),
 ) {
+    val hasNumbers: Boolean get() = hasSomething || bare.isNotEmpty()
     val hasSomething: Boolean get() = sets.isNotEmpty() || cardio != null || sameAsLastTime
     val isComplete: Boolean get() = hasSomething && leftover.isEmpty()
+
+    /** The words it couldn't place, as one text; null if there are none. */
+    val unread: String? get() = leftover.joinToString(" ").ifEmpty { null }
 }
 
 /**
@@ -123,6 +127,24 @@ object QuickLogParser {
             sameAsLastTime = same,
             leftover = leftover,
         )
+    }
+
+    /**
+     * Where [line] (from [withDigits]) may go on to another exercise: "bench 3x8 at 60," and
+     * "treadmill 30 min". Only at words that aren't part of what's logged, with numbers before and
+     * after them, and not at ones only about sets ("warm up", "each side": [ABOUT_SETS]). If they
+     * name an exercise is for the caller to say.
+     */
+    fun splits(line: String): List<Pair<String, String>> {
+        val whole = parse(line)
+        val names = whole.leftover + whole.exercisePhrase.orEmpty().split(" ")
+        return WORD.findAll(line).filter { it.value in names }
+            .map { line.substring(0, it.range.first).trim() to line.substring(it.range.first) }
+            .filter { (first, next) ->
+                val named = parse(next).exercisePhrase.orEmpty().split(" ")
+                parse(first).hasNumbers && parse(next).hasNumbers && next.startsWith(named.first()) && named.any { it !in ABOUT_SETS }
+            }
+            .toList()
     }
 
     /**
@@ -245,6 +267,7 @@ object QuickLogParser {
 
     private const val N = "(\\d+(?:\\.\\d+)?)"
     private const val I = "(\\d+)"
+    private val WORD = Regex("[^\\s,;:]+")
     private val SAME = r("(?:same as last(?: time)?|repeat last(?: time)?|same again)")
     private val LAST_SET = r("lastset")
     private val SPEED = r("$N ?(?:km/h|kmh|kph)")
@@ -271,6 +294,14 @@ object QuickLogParser {
     private val FILLER = setOf(
         "and", "then", "set", "sets", "rep", "kg", "x", "at", "for", "of", "with", "the", "a", "in", "did", "i", "my",
         "but", "only", "just", "was", "to",
+    )
+
+    /** Words about how sets were done. Some are in exercise names too, but don't name one alone: "up" isn't a pull-up. */
+    private val ABOUT_SETS = setOf(
+        "", "warm", "up", "down", "back", "off", "top", "slow", "high", "low", "good", "cheat", "cluster", "rpe", "assisted", "unassisted",
+        "each", "per", "side", "sides", "arm", "arms", "leg", "legs", "hand", "left", "right", "one", "single", "both",
+        "close", "wide", "grip", "narrow", "front", "reverse", "seated", "standing", "straight",
+        "barbell", "dumbbell", "dumbbells", "db", "dbs", "bb", "kb", "kettlebell", "machine", "cable", "smith", "bar", "ez", "rope", "band", "plate",
     )
 
     private val UNITS = listOf(
