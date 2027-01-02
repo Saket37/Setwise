@@ -350,21 +350,24 @@ class WorkoutRepositoryTest {
     }
 
     @Test
-    fun editingTimesClearsAFormulaEstimateButKeepsOtherSources() = runTest {
+    fun editingTimesClearsTheEstimateWhateverMadeIt() = runTest {
         val formula = finishWithBench(startedAt = 1_000, kg = 60.0)
-        val measured = finishWithBench(startedAt = 5_000, kg = 60.0)
-        assertEquals(listOf(measured, formula), repository.observeWorkoutsWithoutCalories().first())
+        val model = finishWithBench(startedAt = 5_000, kg = 60.0)
+        val untouched = finishWithBench(startedAt = 9_000, kg = 60.0)
+        assertEquals(listOf(untouched, model, formula), repository.observeWorkoutsWithoutCalories().first())
 
         repository.setCalories(formula, CalorieEstimate(300, Intensity.Moderate), "formula")
-        repository.setCalories(measured, CalorieEstimate(410, Intensity.Vigorous), "heart_rate")
+        repository.setCalories(model, CalorieEstimate(410, Intensity.Vigorous), "on_device_model")
+        repository.setCalories(untouched, CalorieEstimate(200, Intensity.Light), "on_device_model")
         assertEquals(emptyList<Long>(), repository.observeWorkoutsWithoutCalories().first())
-        assertEquals(300, repository.observeSession(formula).first()!!.calories)
 
         repository.updateFinishedTimes(formula, Instant.ofEpochMilli(1_000), Instant.ofEpochMilli(4_000))
-        repository.updateFinishedTimes(measured, Instant.ofEpochMilli(5_000), Instant.ofEpochMilli(9_000))
+        repository.updateFinishedTimes(model, Instant.ofEpochMilli(5_000), Instant.ofEpochMilli(8_000))
 
-        assertEquals(listOf(formula), repository.observeWorkoutsWithoutCalories().first())
-        assertEquals(410, repository.observeSession(measured).first()!!.calories)
+        assertEquals(listOf(model, formula), repository.observeWorkoutsWithoutCalories().first())
+        val cleared = repository.observeSession(model).first()!!
+        assertEquals(listOf(null, null, null), listOf(cleared.calories, cleared.intensity, cleared.caloriesSource))
+        assertEquals(200, repository.observeSession(untouched).first()!!.calories)
     }
 
     @Test
