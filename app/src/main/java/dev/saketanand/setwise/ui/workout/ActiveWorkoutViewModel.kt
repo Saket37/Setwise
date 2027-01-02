@@ -97,7 +97,7 @@ class ActiveWorkoutViewModel(
     /** Latest data from the database, for actions that need the stored values. */
     private var session: WorkoutSession? = null
     private var isClosing = false
-    private var exerciseIdsAtStart: List<Long>? = savedStateHandle.get<LongArray>(KEY_EXERCISES_AT_START)?.toList()
+    private var editedExerciseIds: List<Long> = savedStateHandle.get<LongArray>(KEY_EDITED_EXERCISES)?.toList().orEmpty()
 
     /** Editing: what the workout's records and calories were last worked out from. */
     private var checkedSets: List<Any>? = null
@@ -112,7 +112,7 @@ class ActiveWorkoutViewModel(
             this.session = session
             // Deleted (discarded), or finished while it was running here: nothing to edit.
             if (session == null || (session.endedAt != null && !isEditingFinished)) close()
-            if (session != null && isEditingFinished) rememberStart(session)
+            if (session != null && isEditingFinished) rememberExercises(session)
         },
         expandedChoice,
         overlays,
@@ -373,7 +373,7 @@ class ActiveWorkoutViewModel(
         overlays.update { it.copy(dialog = null, isFinishing = true) }
         isClosing = true
         write {
-            val exerciseIds = exerciseIdsAtStart.orEmpty()
+            val exerciseIds = editedExerciseIds
             val saved = runCatching { workoutRepository.finishEditing(workoutId, exerciseIds) }
                 .onFailure { e -> Log.e(TAG, "Saving the edits of workout $workoutId failed", e) }
                 .getOrDefault(false)
@@ -387,13 +387,17 @@ class ActiveWorkoutViewModel(
         }
     }
 
-    /** What it had when editing began: records of later workouts may depend on those. Kept if the app is closed meanwhile. */
-    private fun rememberStart(session: WorkoutSession) {
+    /**
+     * Every exercise it has had while being edited: records of later workouts may depend on those
+     * it had before, and on one added and removed again with a [recheckEdits] in between. Kept if
+     * the app is closed meanwhile.
+     */
+    private fun rememberExercises(session: WorkoutSession) {
         if (checkedSets == null) checkedSets = session.doneSets()
-        if (exerciseIdsAtStart != null) return
-        val ids = session.exercises.map { it.exercise.id }
-        exerciseIdsAtStart = ids
-        savedStateHandle[KEY_EXERCISES_AT_START] = ids.toLongArray()
+        val ids = (editedExerciseIds + session.exercises.map { it.exercise.id }).distinct()
+        if (ids == editedExerciseIds) return
+        editedExerciseIds = ids
+        savedStateHandle[KEY_EDITED_EXERCISES] = ids.toLongArray()
     }
 
     /**
@@ -404,7 +408,7 @@ class ActiveWorkoutViewModel(
         if (!isEditingFinished || isClosing) return
         write {
             val done = workoutRepository.observeSession(workoutId).first()?.doneSets() ?: return@write
-            if (done != checkedSets && workoutRepository.finishEditing(workoutId, exerciseIdsAtStart.orEmpty(), keepOpenSets = true)) checkedSets = done
+            if (done != checkedSets && workoutRepository.finishEditing(workoutId, editedExerciseIds, keepOpenSets = true)) checkedSets = done
         }
     }
 
@@ -424,7 +428,7 @@ class ActiveWorkoutViewModel(
 
     /** Deletes the finished workout being edited; seeing it gone closes this screen, then its summary. */
     private fun deleteEdited() = write {
-        if (!workoutRepository.deleteFinishedWorkout(workoutId, exerciseIdsAtStart.orEmpty())) eventChannel.trySend(ActiveWorkoutEvent.SaveFailed)
+        if (!workoutRepository.deleteFinishedWorkout(workoutId, editedExerciseIds)) eventChannel.trySend(ActiveWorkoutEvent.SaveFailed)
     }
 
     /** Leaves the screen once, however many reasons there are (discard + the row disappearing). */
@@ -609,7 +613,7 @@ class ActiveWorkoutViewModel(
     private companion object {
         const val TAG = "ActiveWorkoutViewModel"
         const val KEY_EXPANDED = "expanded_exercise"
-        const val KEY_EXERCISES_AT_START = "exercises_at_start"
+        const val KEY_EDITED_EXERCISES = "edited_exercises"
         const val ALL_COLLAPSED = -1L
 
         /** Listening stops on its own after this long. */

@@ -340,6 +340,21 @@ class ActiveWorkoutViewModelTest {
     }
 
     @Test
+    fun `an exercise added, rechecked and removed again still counts on Save`() = runTest(dispatcher) {
+        val finished = session(bench(sets = listOf(set(1, 60.0, 8, done = true)))).copy(endedAt = Instant.parse("2026-10-03T19:00:00Z"))
+        repository.session.value = finished
+        val vm = viewModel(editingFinished = true)
+
+        repository.session.value = finished.copy(exercises = finished.exercises + press())
+        vm.onAction(ActiveWorkoutAction.OnLeftScreen) // later workouts' records now count the press
+        repository.session.value = finished
+        vm.onAction(ActiveWorkoutAction.OnFinishClick)
+
+        assertEquals(listOf(10L, 11L), repository.rechecked.single().toList())
+        assertEquals(listOf(10L, 11L), repository.edited.single().second.toList())
+    }
+
+    @Test
     fun `a running workout, and one just saved, are left alone`() = runTest(dispatcher) {
         val done = session(bench(sets = listOf(set(1, 60.0, 8, done = true))))
         repository.session.value = done
