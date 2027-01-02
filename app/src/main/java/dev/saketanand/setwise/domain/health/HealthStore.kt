@@ -1,6 +1,7 @@
 package dev.saketanand.setwise.domain.health
 
 import dev.saketanand.setwise.domain.model.WorkoutSession
+import java.time.Instant
 
 /** What Health Connect can do for the user. Each has its own switch, and its own permissions. */
 enum class HealthFeature {
@@ -35,3 +36,5 @@ interface HealthStore {
 
 /** @param version higher than the last time this record was saved, or Health Connect ignores it. */
 data class WorkoutToSave(val recordId: String, val version: Long, val session: WorkoutSession)
+
+data class HeartRateReading(val at: Instant, val bpm: Int)
