@@ -342,8 +342,8 @@ object QuickLogParser {
         Regex("\\b(seconds?|secs?)\\b") to "s",
         Regex("\\b(minutes?|mins?)\\b") to "min",
         Regex("\\breps?\\b") to "rep",
-        // "3 sets 8 reps", but not the one in "60 for 8 for 3 sets, 5 reps".
-        Regex("(?<!for \\d{1,3}(?: rep)? for )(\\b\\d+ sets?) +(?=\\d+ (?:rep|s)\\b)") to "$1 of ",
+        // "3 sets 8 reps", but not the one in "60 for 8 for 3 sets, 5 reps" or "60kg 8 reps 3 sets, 5 reps".
+        Regex("(?<!for \\d{1,3} for )(?<!rep )(?<!rep for )(\\b\\d+ sets?) +(?=\\d+ (?:rep|s)\\b)") to "$1 of ",
         Regex("\\bkg xr (?=\\d)") to "kg x ", // the x of "60kg x 8" isn't a lone one
         LAST_ONE to "lastset",
         Regex("\\s+") to " ",
@@ -398,7 +398,7 @@ object QuickLogParser {
         "$N kg((?: xr?)?(?:[ |]\\d{1,3}(?![ |](?:kg|x|s|sets?|rep (?:xr?|at|with|[\\d.]+ kg))[ |])){2,}" +
             "|(?: x|\\|xr) \\d{1,3}(?:[ |]xr \\d{1,3})+|(?: x \\d{1,3}){3,})"
     )
-    private val SECONDS_X_SETS = r("$I s xr $I(?! s )")
+    private val SECONDS_X_SETS = r("$I s[ |]xr $I(?! s )") // also "45s, x3": after a hold it's a count
     private val X_REPS = r("(?:xr|kg x) $I") // the kg of "3x8 at 60kg x5" is the 3x8's
     private val SECONDS = r("$I s(?: (?:$I times|(twice)))?")
     private val REPS = r("$I rep(?: (?:$I times|(twice)))?")

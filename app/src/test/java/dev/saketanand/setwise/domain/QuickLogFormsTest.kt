@@ -21,7 +21,7 @@ class QuickLogFormsTest {
         Form("r R", hasWeight = false, isOne = true) +
         listOf(
             "nxr at w", "nxr at wkg", "nxr @w", "nxr wkg", "nxr +wkg", "wkg nxr", "w kg n x r", "at wkg nxr", "n S of r at w", "n S of r R at wkg", "n S of r wkg", "wkg n S of r",
-            "w F n S of r", "wkg F n S of r", "w F r F n S", "w F r R x n", "wxrxn", "wkg x r x n", "nxrxwkg", "r R at wkg x n", "wkg r R x n",
+            "w F n S of r", "wkg F n S of r", "w F r F n S", "w F r R x n", "wxrxn", "wkg x r x n", "nxrxwkg", "r R at wkg x n", "wkg r R x n", "wkg r R n S",
         ).map { Form(it, hasWeight = true) } +
         listOf("wxr", "wkg x r", "wxr R", "r R at w", "r R at wkg", "r R wkg", "wkg r R", "w F r", "wkg F r R").map { Form(it, hasWeight = true, isOne = true) }
 

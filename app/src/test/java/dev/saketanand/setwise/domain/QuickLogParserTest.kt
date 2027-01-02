@@ -95,6 +95,9 @@ class QuickLogParserTest {
         check("bench 2x10, 60kg 5,5,5", "bench", reps(10, 10) + kg(60.0, 5, 3))
         check("pull ups 8 reps at 10kg, 3x5", "pull ups", kg(10.0, 8) + reps(5, 5, 5))
         check("bench 60 for 8 for 3 sets, 10 reps at 50", "bench", kg(60.0, 8, 3) + kg(50.0, 10))
+        check("pull ups 10kg 8 reps 3 sets, 12 reps", "pull ups", kg(10.0, 8, 3) + reps(12))
+        // After a hold, x3 is a count.
+        listOf("plank 45s, x3", "plank 45s x3").forEach { check(it, "plank", secs(45, 3)) }
         // An x after a comma is the next set's reps, not a count.
         check("push ups 20 reps, x15", "push ups", reps(20, 15))
         check("pull ups 12 reps, x10, x8", "pull ups", reps(12, 10, 8))
