@@ -20,8 +20,8 @@ data class QuickLogParse(
     val hasSomething: Boolean get() = sets.isNotEmpty() || cardio != null || sameAsLastTime
     val isComplete: Boolean get() = hasSomething && leftover.isEmpty()
 
-    /** The words it couldn't place, as one text; null if there are none. */
-    val unread: String? get() = leftover.joinToString(" ").ifEmpty { null }
+    /** "30 min", and nothing that could be sets. */
+    val isCardioOnly: Boolean get() = cardio != null && sets.isEmpty() && bare.isEmpty() && !sameAsLastTime
 }
 
 /**
@@ -37,9 +37,10 @@ object QuickLogParser {
     private fun repsList(text: String): List<Int>? =
         text.trim().split(" ").map { it.toInt() }.takeIf { reps -> reps.all { it in 1..MAX_REPS } }
 
+    /** @param readsCardio false: "30 min" is left over too, for what a lift's sets don't say. */
     // One ordered pass of patterns (the order decides which reading wins); splitting it would scatter that order.
     @Suppress("LongMethod", "CyclomaticComplexMethod")
-    fun parse(text: String): QuickLogParse {
+    fun parse(text: String, readsCardio: Boolean = true): QuickLogParse {
         var rest = " " + normalize(text) + " "
         val found = mutableListOf<Pair<Int, List<SetFact>>>() // position → sets, to keep their order
         var cardio = CardioValues(durationSec = null)
@@ -68,11 +69,13 @@ object QuickLogParser {
         take(SAME) { same = true; true }
         take(LAST_SET) { lastSetAt = lastSetAt ?: it.range.first; true }
         // Cardio first: "km/h" before "km", "min" before plain numbers.
-        take(SPEED) { cardio = cardio.copy(speedMinKmh = num(it, 1), speedMaxKmh = num(it, 1)); true }
-        take(DISTANCE) { cardio = cardio.copy(distanceKm = num(it, 1)); true }
-        take(MINUTES) { cardio = cardio.copy(durationSec = ((num(it, 1) ?: 0.0) * 60).toInt()); true }
-        take(INCLINE) { cardio = cardio.copy(inclinePct = num(it, 1)); true }
-        take(LEVEL) { cardio = cardio.copy(level = int(it, 1)); true }
+        if (readsCardio) {
+            take(SPEED) { cardio = cardio.copy(speedMinKmh = num(it, 1), speedMaxKmh = num(it, 1)); true }
+            take(DISTANCE) { cardio = cardio.copy(distanceKm = num(it, 1)); true }
+            take(MINUTES) { cardio = cardio.copy(durationSec = ((num(it, 1) ?: 0.0) * 60).toInt()); true }
+            take(INCLINE) { cardio = cardio.copy(inclinePct = num(it, 1)); true }
+            take(LEVEL) { cardio = cardio.copy(level = int(it, 1)); true }
+        }
         // Sets: the forms with the most numbers first.
         take(SETS_OF) { m ->
             val reps = int(m, 2)
@@ -141,11 +144,14 @@ object QuickLogParser {
         return WORD.findAll(line).filter { it.value in names }
             .map { line.substring(0, it.range.first).trim() to line.substring(it.range.first) }
             .filter { (first, next) ->
-                val named = parse(next).exercisePhrase.orEmpty().split(" ")
-                parse(first).hasNumbers && parse(next).hasNumbers && next.startsWith(named.first()) && named.any { it !in ABOUT_SETS }
+                val named = parse(next).exercisePhrase.orEmpty()
+                parse(first).hasNumbers && parse(next).hasNumbers && next.startsWith(named.substringBefore(" ")) && nameWords(named).isNotEmpty()
             }
             .toList()
     }
+
+    /** The words of [phrase] that may name an exercise on their own: not only about the sets ("v bar", "two plates"). */
+    fun nameWords(phrase: String): List<String> = phrase.split(" ").filter { it !in ABOUT_SETS && it.removeSuffix("s") !in ABOUT_SETS }
 
     /**
      * [before] with its final set changed by [change] ("3x12 at 50, last one only 9" → the third
@@ -300,7 +306,7 @@ object QuickLogParser {
     private val ABOUT_SETS = setOf(
         "", "warm", "up", "down", "back", "off", "top", "slow", "high", "low", "good", "cheat", "cluster", "rpe", "assisted", "unassisted",
         "each", "per", "side", "sides", "arm", "arms", "leg", "legs", "hand", "left", "right", "one", "single", "both",
-        "close", "wide", "grip", "narrow", "front", "reverse", "seated", "standing", "straight",
+        "close", "wide", "grip", "narrow", "front", "reverse", "seated", "standing", "lying", "straight", "bodyweight", "loaded", "handle", "angled", "rom",
         "barbell", "dumbbell", "dumbbells", "db", "dbs", "bb", "kb", "kettlebell", "machine", "cable", "smith", "bar", "ez", "rope", "band", "plate",
     )
 

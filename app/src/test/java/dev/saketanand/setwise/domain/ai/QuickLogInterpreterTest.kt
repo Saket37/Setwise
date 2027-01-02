@@ -126,6 +126,36 @@ class QuickLogInterpreterTest {
     }
 
     @Test
+    fun `a cardio line that starts with the time stays one entry`() = runTest {
+        val both = CardioValues(1_800, inclinePct = 6.0)
+        // The open treadmill: its own name isn't a word that wasn't read.
+        assertEquals(QuickLogResult.Cardio(QuickLogTarget(treadmill, 14, null), both), read("30 min treadmill 6% incline", open = 14))
+        // A lift is open: nothing to log for it, rather than a card with no sets.
+        assertEquals(QuickLogResult.NotUnderstood(QuickLogResult.Reason.NothingToLog), read("30 min treadmill 6% incline", open = 11))
+        // After a lift: the time isn't dropped silently.
+        val lift = read("bench 3x8 at 60, 30 min treadmill 6% incline") as QuickLogResult.Sets
+        assertEquals(listOf(3, "30 min treadmill 6 % incline", null), listOf(lift.sets.size, lift.unread, lift.next))
+        // A time of its own on both sides: two exercises. So is what follows the open one's time.
+        assertEquals("treadmill 30 min", (read("bench 3x8 at 60 in 10 min, treadmill 30 min") as QuickLogResult.Sets).next)
+        assertEquals(
+            QuickLogResult.Cardio(QuickLogTarget(treadmill, 14, null), CardioValues(1_800), next = "bench 3x8 at 60"),
+            read("30 min, bench 3x8 at 60", open = 14),
+        )
+        assertEquals("bench 3x8 at 60", (read("30 min treadmill then bench 3x8 at 60", open = 14) as QuickLogResult.Cardio).next)
+        val bike = exercise(6, "Stationary Bike", ExerciseType.CARDIO)
+        val first = interpreter.interpret("treadmill 30 min, bike level 8", session, null, recent, library + bike) as QuickLogResult.Cardio
+        assertEquals(CardioValues(1_800) to "bike level 8", first.values to first.next)
+    }
+
+    @Test
+    fun `a time is a hold's seconds, and nothing for a lift`() = runTest {
+        assertEquals(listOf(SetFact(null, null, 120)), (read("plank 2 min") as QuickLogResult.Sets).sets)
+        assertEquals("plank 2 min", (read("bench 3x8 at 60, plank 2 min") as QuickLogResult.Sets).next)
+        assertEquals(QuickLogResult.NotUnderstood(QuickLogResult.Reason.NothingToLog), read("bench 30 min"))
+        assertEquals("10 min", (read("bench 3x8 at 60 in 10 min") as QuickLogResult.Sets).unread)
+    }
+
+    @Test
     fun `numbers alone go to the bodyweight exercise before them`() = runTest {
         val pullUp = exercise(8, "Pull-up", ExerciseType.BODYWEIGHT)
         val dip = exercise(9, "Dip", ExerciseType.BODYWEIGHT)
@@ -134,6 +164,7 @@ class QuickLogInterpreterTest {
         val two = sets("pull ups 10, 8, dips 12")
         assertEquals(pullUp to listOf(SetFact(null, 10, null), SetFact(null, 8, null)), two.target.exercise to two.sets)
         assertEquals("dips 12", two.next)
+        assertEquals(listOf(10, 8), sets("pull ups 10, 8 in 5 min").sets.map { it.reps })
         // For a weighted one they're no sets, so the line isn't split there.
         val one = sets("barbell 45 bench 3x8")
         assertEquals(List(3) { SetFact(null, 8, null) } to null, one.sets to one.next)
@@ -168,6 +199,13 @@ class QuickLogInterpreterTest {
         model.availability = ModelAvailability.Ready
         model.answer = { setsJson(60.0 to 8, 60.0 to 8, 60.0 to 7) }
         assertEquals(null to null, unread("bench 60 for 8, 8, 7"))
+        assertEquals("felt easy" to null, unread("bench 60 for 8, 8, 7 felt easy"))
+        // "dropped" says which sets, so it's read. What the sets were for instead isn't.
+        model.answer = { setsJson(60.0 to 8, 60.0 to 8, 60.0 to 8, 80.0 to 5, 80.0 to 5, 80.0 to 5) }
+        assertEquals("zercher squat" to null, unread("bench 3x8 at 60, zercher squat 3x5 at 80"))
+        model.answer = { setsJson(60.0 to 8, 60.0 to 8, 60.0 to 8, 40.0 to 12) }
+        assertEquals(null to null, unread("bench 3x8 at 60 then dropped to 40 for 12"))
+        assertEquals("70" to null, unread("bench 3x8 at 60 dropped to 40 for 12 70"))
     }
 
     @Test

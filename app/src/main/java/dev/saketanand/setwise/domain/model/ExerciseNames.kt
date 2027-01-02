@@ -130,9 +130,6 @@ object ExerciseNames {
         }
     }
 
-    private fun rawWords(text: String) =
-        text.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ").trim().split(" ").filter { it.isNotEmpty() }
-
     /** Edits (insert, delete, change, swap two neighbours) from [a] to [b]. */
     private fun editDistance(a: String, b: String): Int {
         val d = Array(a.length + 1) { i -> IntArray(b.length + 1) { j -> if (i == 0) j else if (j == 0) i else 0 } }
@@ -240,6 +237,23 @@ object ExerciseNames {
     /** Words that don't tell exercises apart ("Bicep Curl" is a curl). */
     private val FILLER = setOf("the", "a", "with", "on", "and", "bicep", "biceps")
 }
+
+private fun rawWords(text: String) =
+    text.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ").trim().split(" ").filter { it.isNotEmpty() }
+
+/**
+ * [typed] is said like an exercise's name: one of its [nameWords] is in the library's names
+ * ("pendlay"), or it's short for a whole name, also misheard ("squad"). Words that are only
+ * part of one ("pr" is in Press) or close to one ("full", pull) aren't.
+ */
+fun namesAnExercise(typed: String, nameWords: List<String>, library: List<Exercise>): Boolean {
+    val known = library.flatMapTo(mutableSetOf()) { rawWords(it.name) + ExerciseNames.words(it.name) }
+    if (nameWords.any { it in known || it.removeSuffix("s") in known || ExerciseNames.words(it).any { word -> word in known } }) return true
+    return isWholeName(typed, library) || isWholeName(ExerciseNames.soundAlikeFixed(typed, library), library)
+}
+
+private fun isWholeName(typed: String, library: List<Exercise>) = library.any { ExerciseNames.sameName(it.name, typed) } ||
+    ExerciseNames.usualVariant(typed, library) != null || ExerciseNames.onlyOneBesidesEquipment(typed, library) != null
 
 /** What people call an exercise for short, where the word alone would fit several ("bench" is in Bench Dip). */
 private val SHORT_NAMES = listOf(

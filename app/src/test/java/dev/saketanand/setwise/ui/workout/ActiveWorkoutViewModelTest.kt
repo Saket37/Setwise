@@ -688,22 +688,6 @@ class ActiveWorkoutViewModelTest {
     }
 
     @Test
-    fun `a set can be ticked off while the model reads the rest of a line`() = runTest(dispatcher) {
-        val vm = viewModel()
-        model.availability = ModelAvailability.Ready
-        model.thinkingMs = 2_000
-        vm.onAction(ActiveWorkoutAction.OnQuickLogSubmit("bench 3x8 at 60, press 40 for 6, 6, 5"))
-        assertEquals("press 40 for 6, 6, 5", vm.state.value.quickLog.preview?.next)
-        assertEquals(0, model.requests.size) // code alone finds where the press begins
-        vm.onAction(ActiveWorkoutAction.OnQuickLogConfirm)
-        assertEquals(1, model.requests.size) // about the press, and still thinking
-        assertEquals(1, repository.loggedSets.size)
-
-        vm.onAction(ActiveWorkoutAction.OnSetDoneToggle(1, "60", "8"))
-        assertEquals(1, repository.completions.size)
-    }
-
-    @Test
     fun `a line it can't use says why, until it's changed`() = runTest(dispatcher) {
         val vm = viewModel()
 

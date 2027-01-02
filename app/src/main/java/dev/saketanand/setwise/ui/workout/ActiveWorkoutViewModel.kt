@@ -22,6 +22,7 @@ import dev.saketanand.setwise.util.parseWeight
 import java.time.Instant
 import java.time.LocalTime
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -82,8 +83,11 @@ class ActiveWorkoutViewModel(
     /** What the "Understood as" card shows, kept to add on confirm. */
     private var pendingQuickLog: QuickLogResult? = null
 
-    /** The line the card (or "couldn't understand") is about. */
+    /** The line in the bar that's read now, or that the card (or "couldn't understand") is about. */
     private var readLine: String? = null
+
+    /** A line being read: the model can take a second or two. */
+    private var reading: Job? = null
 
     /** The sets of a line whose exercise wasn't found ("3x5"): logged on the exercise picked next (#138). */
     private var awaitingExerciseFor: String? = null
@@ -203,7 +207,8 @@ class ActiveWorkoutViewModel(
             ActiveWorkoutAction.OnQuickLogEdit -> clearQuickLog()
             is ActiveWorkoutAction.OnQuickLogEdited -> {
                 val quickLog = overlays.value.quickLog
-                if (!quickLog.isReading && action.text.trim() != readLine && (quickLog.preview != null || quickLog.problem != null)) clearQuickLog()
+                val isAboutLine = quickLog.isReading || quickLog.preview != null || quickLog.problem != null
+                if (isAboutLine && action.text.trim() != readLine) clearQuickLog()
             }
 
             ActiveWorkoutAction.OnRenameClick -> showDialog(ActiveWorkoutDialog.Rename(state.value.name))
@@ -299,12 +304,13 @@ class ActiveWorkoutViewModel(
             // Open the first one added: that's what the user wants to log next.
             savedStateHandle[KEY_EXPANDED] = newIds.firstOrNull()
             val added = newIds.firstOrNull()
-            if (followUp != null && added != null) readFoundExercise(followUp, added)
+            if (followUp != null && added != null) startReading { readFoundExercise(followUp, added) }
         }
     }
 
     /** The card goes; a line's sets no longer wait for an exercise to be picked. */
     private fun clearQuickLog() {
+        reading?.cancel()
         pendingQuickLog = null
         awaitingExerciseFor = null
         overlays.update { it.copy(quickLog = QuickLogUi()) }
@@ -314,14 +320,9 @@ class ActiveWorkoutViewModel(
      * The waiting line's sets ("3x5"), read for the exercise just picked or created: "Understood as"
      * again. Or the rest of a line, once its first exercise is in the workout.
      */
-    private suspend fun readFoundExercise(sets: String, workoutExerciseId: Long) {
-        val current = workoutRepository.observeSession(workoutId).first { session -> session?.exercises?.any { it.id == workoutExerciseId } == true }
-            ?: return
-        val result = interpret(sets, current, openId = workoutExerciseId)
-        readLine = sets
-        pendingQuickLog = result
-        overlays.update { it.copy(quickLog = result.toUi()) }
-    }
+    private suspend fun readFoundExercise(sets: String, workoutExerciseId: Long): QuickLogResult? =
+        workoutRepository.observeSession(workoutId).first { session -> session?.exercises?.any { it.id == workoutExerciseId } == true }
+            ?.let { current -> interpret(sets, current, openId = workoutExerciseId) }
 
     private fun requestRemoveExercise(workoutExerciseId: Long) {
         val exercise = state.value.exercises.firstOrNull { it.id == workoutExerciseId } ?: return
@@ -457,11 +458,22 @@ class ActiveWorkoutViewModel(
         if (text.isBlank() || overlays.value.quickLog.isReading) return
         awaitingExerciseFor = null
         readLine = text.trim()
+        startReading { interpret(text.trim(), current) }
+    }
+
+    /**
+     * Shows what [read] gives; the card goes if that's nothing. Not in the write queue: the model may
+     * take a second or two, and ticking off sets can't wait. One line at a time, so a card that was
+     * added doesn't come back.
+     */
+    private fun startReading(read: suspend () -> QuickLogResult?) {
+        reading?.cancel()
+        pendingQuickLog = null
         overlays.update { it.copy(quickLog = QuickLogUi(isReading = true)) }
-        viewModelScope.launch {
-            val result = interpret(text.trim(), current)
+        reading = viewModelScope.launch {
+            val result = read()
             pendingQuickLog = result
-            overlays.update { it.copy(quickLog = result.toUi()) }
+            overlays.update { it.copy(quickLog = result?.toUi() ?: QuickLogUi()) }
         }
     }
 
@@ -481,6 +493,7 @@ class ActiveWorkoutViewModel(
      */
     private fun startListening() {
         if (listening?.isActive == true) return
+        reading?.cancel()
         pendingQuickLog = null
         overlays.update { it.copy(quickLog = QuickLogUi(isListening = true)) }
         listening = viewModelScope.launch {
@@ -583,24 +596,37 @@ class ActiveWorkoutViewModel(
         pendingQuickLog = null
         overlays.update { it.copy(quickLog = QuickLogUi()) }
         eventChannel.trySend(ActiveWorkoutEvent.QuickLogAdded(next))
-        write {
-            val now = dateProvider.now()
-            val itemId = when (result) {
-                is QuickLogResult.Sets ->
-                    workoutRepository.logSets(workoutId, result.target.workoutExerciseId, result.target.exercise.id, result.sets, now)
-                is QuickLogResult.Cardio -> {
-                    val id = result.target.workoutExerciseId
-                        ?: workoutRepository.addExercises(workoutId, listOf(result.target.exercise.id)).single()
-                    workoutRepository.logCardio(id, result.values, now)
-                    id
-                }
-                is QuickLogResult.NotUnderstood -> return@write
-            }
-            // Open what was just logged, so it can be checked or changed.
-            savedStateHandle[KEY_EXPANDED] = itemId
-            // Not in the write queue: the model may take a second or two, and ticking off sets can't wait.
-            if (next != null) viewModelScope.launch { readFoundExercise(next, itemId) }
+        val added = CompletableDeferred<Long?>()
+        if (next != null) {
+            readLine = next
+            startReading { added.await()?.let { readFoundExercise(next, it) } }
         }
+        write {
+            try {
+                added.complete(add(result))
+            } finally {
+                added.complete(null) // it failed: the rest stays in the bar
+            }
+        }
+    }
+
+    /** @return the exercise in the workout it was added to. */
+    private suspend fun add(result: QuickLogResult): Long? {
+        val now = dateProvider.now()
+        val itemId = when (result) {
+            is QuickLogResult.Sets ->
+                workoutRepository.logSets(workoutId, result.target.workoutExerciseId, result.target.exercise.id, result.sets, now)
+            is QuickLogResult.Cardio -> {
+                val id = result.target.workoutExerciseId
+                    ?: workoutRepository.addExercises(workoutId, listOf(result.target.exercise.id)).single()
+                workoutRepository.logCardio(id, result.values, now)
+                id
+            }
+            is QuickLogResult.NotUnderstood -> return null
+        }
+        // Open what was just logged, so it can be checked or changed.
+        savedStateHandle[KEY_EXPANDED] = itemId
+        return itemId
     }
 
     private fun write(block: suspend () -> Unit) {

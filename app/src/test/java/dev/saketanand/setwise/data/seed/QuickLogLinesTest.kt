@@ -40,8 +40,16 @@ class QuickLogLinesTest {
             "slow", "each side", "per side", "each arm", "per arm", "left", "right", "each leg", "amrap", "rest pause", "super set", "heavier", "lighter",
             "more", "working sets", "top set", "cluster", "partials", "last set", "rpe", "close grip", "wide", "dumbbells", "cable", "low", "good", "felt good", "one arm",
             "with belt", "no belt", "assisted", "unassisted", "strict", "cheat",
+            "bodyweight", "just bodyweight", "half reps", "top half", "full reps", "full rom", "pr", "best", "bad", "no", "once", "stop", "later",
+            "touch and go", "with chains", "straps", "added weight", "higher weight", "two plates", "pin height", "single handle", "v bar", "plate loaded", "lying",
+            "pace", "rested", "raised", "pulled", "lower", "last",
         )
-        val lines = said.flatMap { words -> listOf("bench press 3x8 at 60, $words 40 for 12", "lat pulldown 3x10 at 50 $words 2x10 at 40") }
+        val lines = said.flatMap { words ->
+            listOf(
+                "bench press 3x8 at 60, $words 40 for 12", "lat pulldown 3x10 at 50 $words 2x10 at 40",
+                "pull ups 3x8 at 10, $words 2x10", "treadmill 30 min, $words 5 min",
+            )
+        }
         val split = lines.filter { next(it) != null }
         assertEquals(emptyList<String>(), split)
     }
@@ -50,7 +58,8 @@ class QuickLogLinesTest {
     fun `short and misheard names are another exercise`() = runTest {
         val names = listOf(
             "squat", "squad", "ohp", "rdl", "bench", "incline bench", "dips", "pull ups", "lat pulldown", "close grip bench press",
-            "side plank", "db row", "hammer curls",
+            "side plank", "db row", "hammer curls", "pendlay", "goblet", "arnolds", "preacher", "incline", "trap bar", "t bar", "hamer curls", "shoulders", "deadlifts",
+            "hyperextensions", "triceps",
         )
         val missed = names.filter { next("leg press 3x8 at 100 felt good, $it 3x8 at 20") != "$it 3x8 at 20" }
         assertEquals(emptyList<String>(), missed)
