@@ -161,7 +161,8 @@ class QuickLogInterpreter(
             val open = session.exercises.firstOrNull { it.id == openId }
                 ?: session.exercises.firstOrNull { exercise -> exercise.sets.any { !it.isCompleted } }
                 ?: return null
-            val id = if (open.exercise.type == ExerciseType.CARDIO) session.cardFor(open.exercise) else open.id
+            val hasItsEntry = open.exercise.type == ExerciseType.CARDIO && open.sets.none { !it.isCompleted }
+            val id = if (hasItsEntry) session.cardFor(open.exercise) else open.id
             return QuickLogTarget(open.exercise, id, matchedFrom = null)
         }
         // Today's workout, then what they've done, then the library; the model only judges the whole

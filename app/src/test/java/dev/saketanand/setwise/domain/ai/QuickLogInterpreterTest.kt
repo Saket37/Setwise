@@ -150,7 +150,7 @@ class QuickLogInterpreterTest {
     @Test
     fun `cardio goes to a card that has no entry yet`() = runTest {
         suspend fun target(line: String, vararg treadmills: Pair<Long, Boolean>): QuickLogTarget {
-            val items = treadmills.map { (id, isLogged) ->
+            val items = treadmills.sortedBy { it.first }.map { (id, isLogged) ->
                 item(id, treadmill).let { item -> item.copy(sets = item.sets.map { it.copy(isCompleted = isLogged) }) }
             }
             val withTreadmills = session.copy(exercises = listOf(item(11, bench)) + items)
@@ -163,6 +163,8 @@ class QuickLogInterpreterTest {
         assertEquals(QuickLogTarget(treadmill, 14, null), target("20 min", 14L to false))
         assertEquals(QuickLogTarget(treadmill, null, null), target("20 min", 14L to true))
         assertEquals(QuickLogTarget(treadmill, 15, null), target("20 min", 14L to true, 15L to false))
+        // Two without an entry: the open one, not the first.
+        assertEquals(QuickLogTarget(treadmill, 15, null), target("20 min", 15L to false, 14L to false))
     }
 
     @Test
