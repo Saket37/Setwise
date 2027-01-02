@@ -49,4 +49,10 @@ interface UserSettingsRepository {
     suspend fun setWeeklySummaryDismissed(weekStart: LocalDate?)
 
     suspend fun setWeeklyRecap(recap: WeeklyRecap)
+
+    /**
+     * Replaces what the user set with [settings] (from a backup), all at once. Implausible values are
+     * left out. Onboarding counts as done; the week's recap is forgotten (it was about the old workouts).
+     */
+    suspend fun restore(settings: UserSettings)
 }

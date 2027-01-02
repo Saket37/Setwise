@@ -35,6 +35,26 @@ class DataStoreUserSettingsRepositoryTest {
     }
 
     @Test
+    fun `restoring replaces every setting and leaves implausible ones out`() = runTest {
+        val repository = newRepository()
+        repository.setName("Before")
+        repository.setHeightCm(180.0)
+        repository.setRestSecOverride(90)
+        repository.setWeeklyRecap(WeeklyRecap(LocalDate.of(2026, 9, 28), "About the old workouts"))
+        repository.setCheckInLastAskedOn(LocalDate.of(2026, 10, 5))
+
+        repository.restore(UserSettings(name = "After", bodyWeightKg = 4000.0, heightCm = 2.0, restSecOverride = 0, restSound = false, noFixedTrainingDays = true))
+
+        assertEquals(
+            UserSettings(
+                name = "After", restSound = false, noFixedTrainingDays = true, onboardingDone = true,
+                checkInLastAskedOn = LocalDate.of(2026, 10, 5), // still not asked twice today
+            ),
+            repository.settings.first(),
+        )
+    }
+
+    @Test
     fun `None is kept apart from not set, and days given turn it off`() = runTest {
         val repository = newRepository()
         assertEquals(false, repository.settings.first().noFixedTrainingDays) // not set

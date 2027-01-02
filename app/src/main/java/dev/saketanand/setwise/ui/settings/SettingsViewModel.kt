@@ -7,8 +7,11 @@ import dev.saketanand.setwise.domain.ai.DownloadState
 import dev.saketanand.setwise.domain.ai.ModelAvailability
 import dev.saketanand.setwise.domain.ai.ModelDownloader
 import dev.saketanand.setwise.domain.ai.OnDeviceModel
+import dev.saketanand.setwise.domain.model.Backup
+import dev.saketanand.setwise.domain.model.BackupException
 import dev.saketanand.setwise.domain.model.BodyRules
 import dev.saketanand.setwise.domain.model.WeeklySummaryRules
+import dev.saketanand.setwise.domain.repository.BackupRepository
 import dev.saketanand.setwise.domain.repository.BodyRepository
 import dev.saketanand.setwise.domain.repository.UserSettingsRepository
 import dev.saketanand.setwise.ui.toggled
@@ -16,6 +19,8 @@ import dev.saketanand.setwise.util.DateProvider
 import dev.saketanand.setwise.util.parseWeight
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -26,19 +31,33 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Screen: [SettingsScreenRoot]. Shows and edits what onboarding asked (all optional). */
+@Suppress("LongParameterList") // one dependency per section of the screen
 class SettingsViewModel(
     private val userSettings: UserSettingsRepository,
     private val model: OnDeviceModel,
     private val downloader: ModelDownloader,
     private val dateProvider: DateProvider,
     bodyRepository: BodyRepository,
+    private val backupRepository: BackupRepository,
+    /** Outlives the screen: a backup started is finished, or it would leave an empty file behind. */
+    private val writeScope: CoroutineScope,
 ) : ViewModel() {
 
     private val editor = MutableStateFlow<SettingsEditor?>(null)
+    private val backup = MutableStateFlow<BackupUi>(BackupUi.Idle)
+
+    /** Read and checked, waiting for the user's yes. */
+    private var backupToRestore: Backup? = null
     private val availability = MutableStateFlow<ModelAvailability?>(null)
     private val ai = combine(availability, downloader.state) { availability, download -> AiStatusUi(availability, download) }
 
-    val state: StateFlow<SettingsUiState> = combine(userSettings.settings, editor, ai, bodyRepository.observeMeasurements()) { settings, editor, ai, body ->
+    val state: StateFlow<SettingsUiState> = combine(
+        userSettings.settings,
+        editor,
+        ai,
+        bodyRepository.observeMeasurements(),
+        backup,
+    ) { settings, editor, ai, body, backup ->
         val today = dateProvider.now().atZone(dateProvider.zone).toLocalDate()
         SettingsUiState(
             isLoading = false,
@@ -60,6 +79,7 @@ class SettingsViewModel(
                 settings.weeklySummaryDismissedWeek == WeeklySummaryRules.lastWeekStart(dateProvider.now().atZone(dateProvider.zone).toLocalDate()),
             editor = editor,
             ai = ai,
+            backup = backup,
         )
     }
         .catch { e ->
@@ -108,7 +128,27 @@ class SettingsViewModel(
                     }
                 }
             }
-            SettingsAction.OnBodyCompositionClick, SettingsAction.OnImportClick -> Unit
+            SettingsAction.OnBodyCompositionClick, SettingsAction.OnImportClick,
+            SettingsAction.OnExportBackupClick, SettingsAction.OnRestoreBackupClick,
+            -> Unit
+            is SettingsAction.OnBackupFileCreated -> runBackup(BackupUi.Saving) { BackupUi.Saved(backupRepository.export(action.uri)) }
+            is SettingsAction.OnBackupFileChosen -> runBackup(BackupUi.Reading) {
+                val read = backupRepository.read(action.uri)
+                backupToRestore = read
+                BackupUi.ConfirmRestore(read.summary)
+            }
+            SettingsAction.OnConfirmRestore -> {
+                val chosen = backupToRestore ?: return
+                backupToRestore = null
+                runBackup(BackupUi.Restoring) {
+                    backupRepository.restore(chosen)
+                    BackupUi.Restored(chosen.summary)
+                }
+            }
+            SettingsAction.OnBackupMessageDismiss -> if (!backup.value.isBusy) {
+                backupToRestore = null
+                backup.value = BackupUi.Idle
+            }
             SettingsAction.OnShowWeeklySummary -> viewModelScope.launch { userSettings.setWeeklySummaryDismissed(null) }
             SettingsAction.OnBodyWeightClick -> editor.value = SettingsEditor.BodyWeight()
             is SettingsAction.OnSaveBodyWeight -> saveBodyWeight(action.text)
@@ -178,6 +218,21 @@ class SettingsViewModel(
             val saved = runCatching { block() }.getOrDefault(false)
             editor.value = if (saved) null else invalid
         }
+    }
+
+    /** One at a time: shows [busy] until [block] ends, then its result or what went wrong. */
+    private fun runBackup(busy: BackupUi, block: suspend () -> BackupUi) {
+        if (backup.value.isBusy) return
+        backup.value = busy
+        val result = writeScope.async {
+            try {
+                block()
+            } catch (e: BackupException) {
+                Log.e(TAG, "Backup failed", e)
+                BackupUi.Failed(e.problem)
+            }
+        }
+        viewModelScope.launch { backup.value = result.await() }
     }
 
     private fun save(block: suspend () -> Unit) {

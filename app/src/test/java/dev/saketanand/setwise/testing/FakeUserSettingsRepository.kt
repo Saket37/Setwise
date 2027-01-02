@@ -43,4 +43,5 @@ class FakeUserSettingsRepository(initial: UserSettings = UserSettings()) : UserS
     override suspend fun setRestSound(on: Boolean) = settings.update { it.copy(restSound = on) }
     override suspend fun setRestVibrate(on: Boolean) = settings.update { it.copy(restVibrate = on) }
     override suspend fun setWorkoutNotification(on: Boolean) = settings.update { it.copy(workoutNotification = on) }
+    override suspend fun restore(settings: UserSettings) = this.settings.update { settings.copy(onboardingDone = true) }
 }

@@ -33,6 +33,7 @@ data class SettingsUiState(
     /** The editor dialog that's open, if any. */
     val editor: SettingsEditor? = null,
     val ai: AiStatusUi = AiStatusUi(),
+    val backup: BackupUi = BackupUi.Idle,
 )
 
 /** The "On-device AI" row: Gemini Nano's state, and the download (followed app-wide). */
