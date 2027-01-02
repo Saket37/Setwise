@@ -47,6 +47,8 @@ data class HealthUi(
     val active: Set<HealthFeature> = emptySet(),
     /** Turned on here, but no longer allowed in Health Connect. */
     val blocked: Set<HealthFeature> = emptySet(),
+    /** Calories from heart rate need the age, sex and body weight. */
+    val isProfileIncomplete: Boolean = false,
 )
 
 /** The "On-device AI" row: Gemini Nano's state, and the download (followed app-wide). */

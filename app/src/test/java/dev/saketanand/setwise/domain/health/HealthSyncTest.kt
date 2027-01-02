@@ -1,13 +1,19 @@
 package dev.saketanand.setwise.domain.health
 
+import dev.saketanand.setwise.domain.model.CalorieEstimate
 import dev.saketanand.setwise.domain.model.Exercise
 import dev.saketanand.setwise.domain.model.ExerciseType
 import dev.saketanand.setwise.domain.model.FinishedWorkoutStamp
+import dev.saketanand.setwise.domain.model.Intensity
 import dev.saketanand.setwise.domain.model.SessionExercise
+import dev.saketanand.setwise.domain.model.Sex
+import dev.saketanand.setwise.domain.model.UserSettings
 import dev.saketanand.setwise.domain.model.WorkoutSession
 import dev.saketanand.setwise.domain.model.WorkoutSet
+import dev.saketanand.setwise.testing.FakeBodyRepository
 import dev.saketanand.setwise.testing.FakeHealthPreferences
 import dev.saketanand.setwise.testing.FakeHealthStore
+import dev.saketanand.setwise.testing.FakeUserSettingsRepository
 import dev.saketanand.setwise.testing.StubWorkoutRepository
 import dev.saketanand.setwise.util.DateProvider
 import java.time.Instant
@@ -25,6 +31,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,11 +44,15 @@ class HealthSyncTest {
     private val store = FakeHealthStore()
     private val preferences = FakeHealthPreferences(HealthSettings(on = HealthFeature.entries.toSet(), savingSince = today))
     private val workouts = Workouts()
-    private val sync = HealthSync(store, preferences, workouts, clock)
+    private val settings = FakeUserSettingsRepository(UserSettings(bodyWeightKg = 70.0, birthYear = 1996, sex = Sex.Male))
+    private val body = FakeBodyRepository()
+    private val sync = HealthSync(store, preferences, workouts, settings, body, clock)
 
     private fun TestScope.start() = backgroundScope.launch { sync.run() }
     private fun test(block: suspend TestScope.() -> Unit) = runTest(UnconfinedTestDispatcher(), testBody = block)
     private val savedNames get() = store.workouts.values.map { it.session.name }
+
+    // Saving workouts
 
     @Test
     fun `a finished workout is saved, and once`() = test {
@@ -267,7 +278,97 @@ class HealthSyncTest {
         workouts.put(session(1, "Push"))
         start()
 
-        assertEquals(0, store.saves)
+        assertEquals(0, store.saves + store.heartRateReads)
+    }
+
+    // Calories from heart rate
+
+    private fun heartRate(bpm: Int, start: Instant = noon, minutes: Long = 60) =
+        listOf((0 until minutes).map { HeartRateReading(start.plusSeconds(it * 60), bpm) })
+
+    private fun withFormula(id: Long = 1, startedAt: Instant = noon) =
+        session(id, "Push", startedAt).copy(calories = 350, intensity = Intensity.Moderate, caloriesSource = "formula")
+
+    @Test
+    fun `a watch's heart rate replaces the estimate, also in Health Connect, and once`() = test {
+        store.heartRate = heartRate(120)
+        workouts.put(withFormula())
+        start()
+
+        val session = workouts.sessions.value.single()
+        assertEquals(582 to "heart_rate", session.calories to session.caloriesSource)
+        assertEquals(Intensity.Moderate, session.intensity)
+        assertEquals(582, store.workouts.values.single().session.calories)
+        val reads = store.heartRateReads
+        sync.refresh()
+        assertEquals(reads, store.heartRateReads)
+    }
+
+    @Test
+    fun `a watch that syncs later is used then, for a week`() = test {
+        val old = noon.minusSeconds(8 * 86_400)
+        workouts.put(withFormula(1), withFormula(2, startedAt = old))
+        start()
+        assertEquals("formula", workouts.source(1))
+
+        store.heartRate = listOf(heartRate(120).single() + heartRate(120, start = old).single())
+        sync.refresh()
+
+        assertEquals("heart_rate", workouts.source(1))
+        assertEquals("formula", workouts.source(2))
+    }
+
+    @Test
+    fun `it waits for the app's own estimate, so they don't write over each other`() = test {
+        store.heartRate = heartRate(120)
+        workouts.put(session(1, "Push")) // just finished
+        start()
+        assertNull(workouts.source(1))
+
+        workouts.put(withFormula())
+
+        assertEquals("heart_rate", workouts.source(1))
+    }
+
+    @Test
+    fun `the source that covers the workout best counts`() = test {
+        store.heartRate = heartRate(150, minutes = 45) + heartRate(120)
+        workouts.put(withFormula())
+        start()
+
+        assertEquals(582, workouts.sessions.value.single().calories)
+    }
+
+    @Test
+    fun `a resting heart rate means it was logged afterwards, so the estimate stays`() = test {
+        store.heartRate = heartRate(62)
+        workouts.put(withFormula())
+        start()
+
+        assertEquals(350 to "formula", workouts.sessions.value.single().let { it.calories to it.caloriesSource })
+    }
+
+    @Test
+    fun `without an age it waits, and works once it's entered`() = test {
+        settings.setAge(null, LocalDate.of(2026, 10, 3))
+        store.heartRate = heartRate(120)
+        workouts.put(withFormula())
+        start()
+        assertEquals(0, store.heartRateReads)
+
+        settings.setAge(30, LocalDate.of(2026, 10, 3))
+
+        assertEquals("heart_rate", workouts.source(1))
+    }
+
+    @Test
+    fun `heart rate that can't be read leaves the rest working`() = test {
+        store.allowed = setOf(HealthFeature.SaveWorkouts)
+        workouts.put(withFormula())
+        start()
+
+        assertEquals("formula", workouts.source(1))
+        assertEquals(1, store.workouts.size)
     }
 
     private fun session(id: Long, name: String, startedAt: Instant = noon) = WorkoutSession(
@@ -294,6 +395,7 @@ class HealthSyncTest {
         fun put(vararg workouts: WorkoutSession) =
             sessions.update { all -> all.filter { old -> workouts.none { it.id == old.id } } + workouts }
         fun delete(id: Long) = sessions.update { all -> all.filter { it.id != id } }
+        fun source(id: Long) = sessions.value.single { it.id == id }.caloriesSource
 
         override fun observeSession(workoutId: Long): Flow<WorkoutSession?> = sessions.map { all -> all.firstOrNull { it.id == workoutId } }
         override fun observeFinishedStamps(): Flow<List<FinishedWorkoutStamp>> = sessions.map { all ->
@@ -301,5 +403,7 @@ class HealthSyncTest {
         }
         override suspend fun getFinishedContents(from: Instant): Map<Long, String> =
             sessions.value.filter { it.startedAt >= from }.associate { it.id to it.toString() }
+        override suspend fun setCalories(workoutId: Long, estimate: CalorieEstimate, source: String) =
+            put(sessions.value.single { it.id == workoutId }.copy(calories = estimate.kcal, intensity = estimate.intensity, caloriesSource = source))
     }
 }

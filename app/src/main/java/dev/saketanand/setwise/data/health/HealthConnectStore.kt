@@ -4,13 +4,18 @@ import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.request.ReadRecordsRequest
+import androidx.health.connect.client.time.TimeRangeFilter
 import dev.saketanand.setwise.domain.health.HealthAvailability
 import dev.saketanand.setwise.domain.health.HealthFeature
 import dev.saketanand.setwise.domain.health.HealthStore
+import dev.saketanand.setwise.domain.health.HeartRateReading
 import dev.saketanand.setwise.domain.health.WorkoutToSave
 import dev.saketanand.setwise.util.DateProvider
+import java.time.Instant
 
 /** [HealthStore] on Android's Health Connect. */
 class HealthConnectStore(
@@ -31,6 +36,7 @@ class HealthConnectStore(
             HealthPermission.getWritePermission(ExerciseSessionRecord::class),
             HealthPermission.getWritePermission(TotalCaloriesBurnedRecord::class),
         )
+        HealthFeature.HeartRate -> setOf(HealthPermission.getReadPermission(HeartRateRecord::class))
     }
 
     override suspend fun allowed(): Set<HealthFeature> {
@@ -50,5 +56,20 @@ class HealthConnectStore(
         val client = connect()
         client.deleteRecords(ExerciseSessionRecord::class, emptyList(), listOf(recordId))
         client.deleteRecords(TotalCaloriesBurnedRecord::class, emptyList(), listOf(caloriesId(recordId)))
+    }
+
+    override suspend fun heartRate(from: Instant, to: Instant): List<List<HeartRateReading>> {
+        val client = connect()
+        val records = mutableListOf<HeartRateRecord>()
+        var page: String? = null
+        do {
+            val response = client.readRecords(ReadRecordsRequest(HeartRateRecord::class, TimeRangeFilter.between(from, to), pageToken = page))
+            records += response.records
+            page = response.pageToken
+        } while (!page.isNullOrEmpty())
+        // The same heartbeats can be there twice, from a watch and from the app it's paired with.
+        return records.groupBy { it.metadata.dataOrigin.packageName to it.metadata.device?.model }.values.map { source ->
+            source.flatMap { record -> record.samples.map { HeartRateReading(it.time, it.beatsPerMinute.toInt()) } }
+        }
     }
 }

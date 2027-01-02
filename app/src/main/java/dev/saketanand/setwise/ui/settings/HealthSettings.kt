@@ -51,7 +51,14 @@ internal fun HealthGroup(health: HealthUi, onAction: (SettingsAction) -> Unit) {
             HealthFeature.entries.forEach { feature ->
                 SetwiseSwitchRow(
                     label = stringResource(feature.label()),
-                    supporting = stringResource(if (feature in health.blocked) R.string.health_blocked else feature.detail()),
+                    supporting = stringResource(
+                        when {
+                            feature in health.blocked -> R.string.health_blocked
+                            feature == HealthFeature.HeartRate && feature in health.active && health.isProfileIncomplete ->
+                                R.string.health_heart_rate_needs_profile
+                            else -> feature.detail()
+                        },
+                    ),
                     checked = feature in health.active,
                     onCheckedChange = { onAction(SettingsAction.OnHealthSwitch(feature, it)) },
                     showDivider = feature != HealthFeature.entries.last(),
@@ -71,6 +78,7 @@ internal fun HealthNotAllowedDialog(feature: HealthFeature, onAction: (SettingsA
                 stringResource(
                     when (feature) {
                         HealthFeature.SaveWorkouts -> R.string.health_not_allowed_save_workouts
+                        HealthFeature.HeartRate -> R.string.health_not_allowed_heart_rate
                     },
                 ),
             )
@@ -132,9 +140,11 @@ private const val INSTALL_URL = "market://details?id=com.google.android.apps.hea
 @StringRes
 private fun HealthFeature.label(): Int = when (this) {
     HealthFeature.SaveWorkouts -> R.string.health_save_workouts
+    HealthFeature.HeartRate -> R.string.health_heart_rate
 }
 
 @StringRes
 private fun HealthFeature.detail(): Int = when (this) {
     HealthFeature.SaveWorkouts -> R.string.health_save_workouts_detail
+    HealthFeature.HeartRate -> R.string.health_heart_rate_detail
 }

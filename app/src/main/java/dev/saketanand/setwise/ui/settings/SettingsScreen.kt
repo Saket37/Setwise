@@ -382,6 +382,7 @@ internal val SampleSettingsState = SettingsUiState(
     health = HealthUi(
         availability = HealthAvailability.Available,
         active = setOf(HealthFeature.SaveWorkouts),
+        blocked = setOf(HealthFeature.HeartRate),
     ),
 )
 

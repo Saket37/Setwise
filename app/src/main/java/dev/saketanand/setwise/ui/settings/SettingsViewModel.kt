@@ -91,6 +91,7 @@ class SettingsViewModel(
                 availability = health?.availability,
                 active = health?.active.orEmpty(),
                 blocked = health?.blocked.orEmpty(),
+                isProfileIncomplete = settings.ageOn(today) == null || settings.sex == null || settings.bodyWeightKg == null,
             ),
         )
     }
