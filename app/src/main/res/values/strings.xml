@@ -213,6 +213,8 @@
     <string name="stat_duration">Duration</string>
     <string name="stat_volume">Volume</string>
     <string name="stat_sets">Sets</string>
+    <!-- Instead of the sets, when only cardio was done -->
+    <string name="stat_cardio">Time on cardio</string>
     <string name="stat_calories">Calories</string>
     <string name="unit_kg">kg</string>
     <string name="unit_kcal">kcal</string>

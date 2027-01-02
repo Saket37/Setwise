@@ -2,6 +2,7 @@ package dev.saketanand.setwise.ui.summary
 
 import dev.saketanand.setwise.domain.ai.CalorieEstimator
 import dev.saketanand.setwise.domain.model.CalorieFormula
+import dev.saketanand.setwise.domain.model.CardioValues
 import dev.saketanand.setwise.domain.model.ExerciseType
 import dev.saketanand.setwise.domain.model.PreviousSet
 import dev.saketanand.setwise.domain.model.SessionExercise
@@ -15,6 +16,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toKotlinDuration
 import kotlinx.collections.immutable.toImmutableList
 
@@ -24,6 +26,8 @@ fun WorkoutSession.toSummaryUi(zone: ZoneId): WorkoutSummaryUiState {
     val start = startedAt.atZone(zone)
     val end = (endedAt ?: startedAt).atZone(zone)
     val done = exercises.map { it to it.sets.filter(WorkoutSet::isCompleted) }.filter { (_, sets) -> sets.isNotEmpty() }
+    // Cardio is one entry, not sets.
+    val (cardio, lifting) = done.partition { (exercise, _) -> exercise.exercise.type == ExerciseType.CARDIO }
     return WorkoutSummaryUiState(
         isLoading = false,
         name = name,
@@ -32,8 +36,8 @@ fun WorkoutSession.toSummaryUi(zone: ZoneId): WorkoutSummaryUiState {
         endTime = end.toLocalTime(),
         duration = JavaDuration.between(startedAt, endedAt ?: startedAt).coerceAtLeast(JavaDuration.ZERO).toKotlinDuration(),
         volumeKg = done.sumOf { (_, sets) -> sets.sumOf { (it.weightKg ?: 0.0) * (it.reps ?: 0) } },
-        // Cardio is one entry, not sets.
-        completedSets = done.filter { (exercise, _) -> exercise.exercise.type != ExerciseType.CARDIO }.sumOf { (_, sets) -> sets.size },
+        completedSets = lifting.sumOf { (_, sets) -> sets.size },
+        cardioOnly = cardio.takeIf { it.isNotEmpty() && lifting.isEmpty() }?.flatMap { (_, sets) -> sets.mapNotNull { it.cardio } }?.totals(),
         exerciseCount = done.size,
         caloriesKcal = calories,
         caloriesSource = when (caloriesSource) {
@@ -56,6 +60,9 @@ fun WorkoutSession.toSummaryUi(zone: ZoneId): WorkoutSummaryUiState {
         canSaveAsTemplate = templateId == null && done.isNotEmpty(),
     )
 }
+
+private fun List<CardioValues>.totals() =
+    CardioTotalsUi(time = sumOf { it.durationSec ?: 0 }.seconds, distanceKm = sumOf { it.distanceKm ?: 0.0 })
 
 private fun SessionExercise.toSummaryUi(done: List<WorkoutSet>): SummaryExerciseUi {
     val kind = exercise.setKind
