@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,14 +47,24 @@ fun SetwiseTextField(
     placeholder: String = "",
     maxLength: Int = 60,
 ) {
-    // Keep the selection between edits; the caller only deals in text.
+    // The field has the text and the selection; the caller only deals in text. What's typed comes
+    // back as [value] a moment later, when there may be more of it already: only a text that wasn't
+    // typed here (a loaded name) replaces the field's.
     var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
-    if (field.text != value) field = field.copy(text = value, selection = TextRange(value.length))
+    val typed = remember { mutableSetOf<String>() }
+    LaunchedEffect(value) {
+        if (value != field.text && value !in typed) field = TextFieldValue(value, TextRange(value.length))
+        if (value == field.text) typed.clear() // the caller has caught up
+    }
     SetwiseTextField(
         value = field,
         onValueChange = {
+            val isNewText = it.text != field.text
             field = it
-            if (it.text != value) onValueChange(it.text)
+            if (isNewText) {
+                typed += it.text
+                onValueChange(it.text)
+            }
         },
         label = label,
         modifier = modifier,
