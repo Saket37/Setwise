@@ -265,6 +265,7 @@ private val SHORT_NAMES = listOf(
     "Overhead Extension" to "Overhead Triceps Extension (Dumbbell)",
     "Kickback" to "Triceps Kickback (Dumbbell)",
     "Farmer's Walk" to "Farmer's Carry",
+    "Farmers" to "Farmer's Carry",
     "Farmers Walk" to "Farmer's Carry",
     "Farmers Carry" to "Farmer's Carry",
     "Bike" to "Stationary Bike",

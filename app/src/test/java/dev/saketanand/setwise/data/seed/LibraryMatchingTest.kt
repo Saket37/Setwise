@@ -105,6 +105,7 @@ class LibraryMatchingTest {
             "kickback" to "Triceps Kickback (Dumbbell)",
             "farmer's walk" to "Farmer's Carry",
             "farmers walk" to "Farmer's Carry",
+            "farmers" to "Farmer's Carry",
             "farmers carry" to "Farmer's Carry",
             "bike" to "Stationary Bike",
             "air bike" to "Assault Bike",
