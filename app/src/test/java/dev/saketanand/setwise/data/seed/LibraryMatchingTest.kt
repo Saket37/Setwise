@@ -116,6 +116,17 @@ class LibraryMatchingTest {
             "Pull Up (Band)" to null,
             "Banded Squat" to null,
             "Squat with bands" to null,
+            // Nor is another word taken for a band, or for one only Strong uses.
+            "Bend Over Row (Barbell)" to "Bent-over Row (Barbell)",
+            "Rucking" to null,
+            // An attachment the library's name doesn't mention.
+            "Lat Pulldown (Bar)" to "Lat Pulldown (Wide Grip)",
+            "Leg Press (Plate Loaded)" to "Leg Press",
+            "Pallof Press (Handle)" to "Pallof Press",
+            "Seated Row (Rope)" to "Seated Cable Row (Rope)",
+            "Pull Up (Bar)" to "Pull-up",
+            "Goblet Squat (Handle)" to null, // a dumbbell or a kettlebell
+            "Bent Over Row (Bar)" to "Bent-over Row (Barbell)",
         )
         val found = expected.keys.associateWith { name -> assistant.findMatch(ExerciseNames.soundAlikeFixed(name, library), library)?.name }
         assertEquals(expected, found)

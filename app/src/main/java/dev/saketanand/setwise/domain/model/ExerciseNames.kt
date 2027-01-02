@@ -111,11 +111,12 @@ object ExerciseNames {
             SHORTHAND.values.forEach { addAll(it.split(" ")) }
             addAll(SYNONYMS.keys)
             addAll(SYNONYMS.values)
-            USUAL_VARIANTS.keys.forEach { addAll(it) }
-            addAll(EQUIPMENT_WORDS) // no library name has "band", which isn't "and"
         }
+        // Right as they are, though no library name has them ("band" isn't "and"). Nothing is changed
+        // to them either: "bend over" is bent, and "rucking" isn't running.
+        val known = vocabulary + EQUIPMENT_WORDS
         return rawWords(typed).joinToString(" ") { word ->
-            if (word in vocabulary || word.length < 3 || word.any { it.isDigit() }) return@joinToString word
+            if (word in known || word.length < 3 || word.any { it.isDigit() }) return@joinToString word
             val allowed = if (word.length > 5) 2 else 1
             val closest = vocabulary.map { it to editDistance(word, it) }.filter { (_, d) -> d <= allowed }
             val best = closest.minOfOrNull { it.second } ?: return@joinToString word
@@ -227,14 +228,21 @@ object ExerciseNames {
 
     /** Words that don't tell exercises apart ("Bicep Curl" is a curl). */
     private val FILLER = setOf("the", "a", "with", "on", "and", "bicep", "biceps")
-
-    private val EQUIPMENT_WORDS = setOf(
-        "barbell", "dumbbell", "machine", "cable", "kettlebell", "smith", "ez", "bar", "bodyweight", "band",
-        // Attachments and the like (Strong: "Triceps Pushdown (Cable - Straight Bar)").
-        "straight", "rope", "handle", "attachment", "plate", "loaded",
-    )
 }
 
-/** One of the typed equipment words is in its name or is its equipment: "(Machine)" isn't the bodyweight Crunch. */
-private fun Exercise.isDoneWith(gear: Collection<String>): Boolean =
-    gear.isEmpty() || (ExerciseNames.words(name) + ExerciseNames.words(equipment)).any { it in gear }
+/** Attachments and the like (Strong: "Triceps Pushdown (Cable - Straight Bar)", "Leg Press (Plate Loaded)"). */
+private val ATTACHMENT_WORDS = setOf("bar", "straight", "rope", "handle", "attachment", "plate", "loaded")
+
+private val EQUIPMENT_WORDS = setOf("barbell", "dumbbell", "machine", "cable", "kettlebell", "smith", "ez", "bodyweight", "band") + ATTACHMENT_WORDS
+
+/**
+ * One of the typed equipment words is in its name or is its equipment: "(Machine)" isn't the
+ * bodyweight Crunch. An attachment alone fits anything whose name doesn't say what it's done with,
+ * and a "bar" may be a barbell.
+ */
+private fun Exercise.isDoneWith(gear: Collection<String>): Boolean {
+    val nameWords = ExerciseNames.words(name)
+    val own = nameWords + ExerciseNames.words(equipment)
+    val fitsAttachment = gear.all { it in ATTACHMENT_WORDS } && nameWords.none { it in EQUIPMENT_WORDS }
+    return gear.isEmpty() || fitsAttachment || gear.any { it in own || (it == "bar" && "barbell" in own) }
+}
