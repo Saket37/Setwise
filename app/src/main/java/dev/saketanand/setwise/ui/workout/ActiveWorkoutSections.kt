@@ -462,14 +462,19 @@ private fun SwipeToDeleteSet(onDelete: () -> Unit, content: @Composable () -> Un
 fun ActiveWorkoutDialogs(
     dialog: ActiveWorkoutDialog,
     workoutName: String,
+    isEditingFinished: Boolean,
     onAction: (ActiveWorkoutAction) -> Unit,
 ) {
     val dismiss = { onAction(ActiveWorkoutAction.OnDismissDialog) }
     when (dialog) {
         is ActiveWorkoutDialog.FinishWithIncompleteSets -> SetwiseConfirmDialog(
-            title = stringResource(R.string.finish_workout_title),
-            message = pluralStringResource(R.plurals.finish_incomplete_message, dialog.incompleteSets, dialog.incompleteSets),
-            confirmText = stringResource(R.string.finish),
+            title = stringResource(if (isEditingFinished) R.string.save_changes_title else R.string.finish_workout_title),
+            message = pluralStringResource(
+                if (isEditingFinished) R.plurals.save_incomplete_message else R.plurals.finish_incomplete_message,
+                dialog.incompleteSets,
+                dialog.incompleteSets,
+            ),
+            confirmText = stringResource(if (isEditingFinished) R.string.save else R.string.finish),
             onConfirm = { onAction(ActiveWorkoutAction.OnConfirmFinish) },
             onDismiss = dismiss,
         )
@@ -480,6 +485,15 @@ fun ActiveWorkoutDialogs(
             onConfirm = { onAction(ActiveWorkoutAction.OnConfirmDiscard) },
             onDismiss = dismiss,
             isDestructive = true,
+        )
+        ActiveWorkoutDialog.NothingLeft -> SetwiseConfirmDialog(
+            title = stringResource(R.string.nothing_left_title),
+            message = stringResource(R.string.nothing_left_message, workoutName),
+            confirmText = stringResource(R.string.delete_workout),
+            onConfirm = { onAction(ActiveWorkoutAction.OnConfirmDiscard) },
+            onDismiss = dismiss,
+            isDestructive = true,
+            dismissText = stringResource(R.string.keep_editing),
         )
         ActiveWorkoutDialog.ConfirmDiscard -> SetwiseConfirmDialog(
             title = stringResource(R.string.discard_workout_confirm_title, workoutName),

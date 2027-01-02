@@ -50,6 +50,9 @@ sealed interface ActiveWorkoutDialog {
     /** Finish with nothing ticked off: offer to discard instead. */
     data object NothingLogged : ActiveWorkoutDialog
 
+    /** Save edits with nothing ticked off: offer to delete the workout, so it isn't kept empty (#210). */
+    data object NothingLeft : ActiveWorkoutDialog
+
     /** "Discard workout" at the bottom of the list. */
     data object ConfirmDiscard : ActiveWorkoutDialog
 

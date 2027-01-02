@@ -43,8 +43,4 @@ interface BodyMeasurementDao {
 
     @Query("DELETE FROM body_measurements WHERE id = :id")
     suspend fun delete(id: Long)
-
-    /** The newest measurement's weight, if any has one. */
-    @Query("SELECT weightKg FROM body_measurements WHERE weightKg IS NOT NULL ORDER BY measuredOn DESC, id DESC LIMIT 1")
-    suspend fun newestWeightKg(): Double?
 }

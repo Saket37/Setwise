@@ -3,6 +3,8 @@ package dev.saketanand.setwise.ui.settings
 import androidx.compose.runtime.Immutable
 import dev.saketanand.setwise.domain.ai.DownloadState
 import dev.saketanand.setwise.domain.ai.ModelAvailability
+import dev.saketanand.setwise.domain.health.HealthAvailability
+import dev.saketanand.setwise.domain.health.HealthFeature
 import dev.saketanand.setwise.domain.model.BmrEstimate
 import dev.saketanand.setwise.domain.model.Sex
 import java.time.DayOfWeek
@@ -33,6 +35,20 @@ data class SettingsUiState(
     /** The editor dialog that's open, if any. */
     val editor: SettingsEditor? = null,
     val ai: AiStatusUi = AiStatusUi(),
+    val health: HealthUi = HealthUi(),
+    val backup: BackupUi = BackupUi.Idle,
+)
+
+/** "Connected apps": Health Connect and its switches. */
+@Immutable
+data class HealthUi(
+    /** Null until checked. */
+    val availability: HealthAvailability? = null,
+    val active: Set<HealthFeature> = emptySet(),
+    /** Turned on here, but no longer allowed in Health Connect. */
+    val blocked: Set<HealthFeature> = emptySet(),
+    /** Calories from heart rate need the age, sex and body weight. */
+    val isProfileIncomplete: Boolean = false,
 )
 
 /** The "On-device AI" row: Gemini Nano's state, and the download (followed app-wide). */
@@ -65,4 +81,7 @@ sealed interface SettingsEditor {
     data object SexChoice : SettingsEditor
 
     data object DefaultRest : SettingsEditor
+
+    /** Health Connect wasn't given the permissions: what's needed, and where to allow it. */
+    data class HealthNotAllowed(val feature: HealthFeature) : SettingsEditor
 }

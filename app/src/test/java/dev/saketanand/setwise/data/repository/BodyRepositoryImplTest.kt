@@ -11,8 +11,13 @@ import dev.saketanand.setwise.domain.model.ReportDetails
 import dev.saketanand.setwise.domain.model.SegmentValues
 import dev.saketanand.setwise.domain.model.UserSettings
 import dev.saketanand.setwise.testing.FakeUserSettingsRepository
+import dev.saketanand.setwise.util.DateProvider
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -30,11 +35,9 @@ class BodyRepositoryImplTest {
         .allowMainThreadQueries()
         .build()
     private val settings = FakeUserSettingsRepository(UserSettings(bodyWeightKg = 82.0))
-    private val body = BodyRepositoryImpl(db.bodyMeasurementDao(), settings)
+    private val body = BodyRepositoryImpl(db.bodyMeasurementDao(), settings, Evening)
 
     @After fun tearDown() = db.close()
-
-    private fun on(day: Int) = LocalDate.of(2026, 9, day)
 
     @Test
     fun `no measurements at first`() = runTest {
@@ -51,6 +54,74 @@ class BodyRepositoryImplTest {
         assertEquals(listOf(2L, 3L, 1L), body.observeMeasurements().first().map { it.id })
         assertEquals(report, body.observeMeasurements().first()[1]) // every field round-trips
         assertEquals(78.4, settings.settings.value.bodyWeightKg)
+    }
+
+    @Test
+    fun `an older check doesn't replace a weight that came after it`() = runTest {
+        settings.setBodyWeightKg(77.0, measuredAt = Instant.parse("2026-09-20T07:00:00Z")) // from a scale
+
+        body.add(BodyMeasurement(1, on(10), weightKg = 80.0))
+        assertEquals(77.0, settings.settings.value.bodyWeightKg)
+
+        body.add(BodyMeasurement(2, on(20), weightKg = 76.5)) // the same day: what was entered counts
+        assertEquals(76.5, settings.settings.value.bodyWeightKg)
+        assertEquals(Instant.parse("2026-09-21T00:00:00Z"), settings.settings.value.bodyWeightAt)
+
+        body.add(BodyMeasurement(3, on(28), weightKg = 76.0)) // today: as of now, not the end of the day
+        assertEquals(Evening.now(), settings.settings.value.bodyWeightAt)
+
+        settings.setBodyWeightKg(null)
+        body.add(BodyMeasurement(3, on(28), weightKg = 75.5))
+        assertEquals(75.5, settings.settings.value.bodyWeightKg)
+    }
+
+    @Test
+    fun `an old check doesn't bring back today's, after a weight typed in since`() = runTest {
+        body.add(BodyMeasurement(1, on(28), weightKg = 80.0))
+        settings.setBodyWeightKg(75.0, measuredAt = Evening.now())
+
+        body.add(BodyMeasurement(2, on(10), weightKg = 82.0))
+        assertEquals(75.0, settings.settings.value.bodyWeightKg)
+
+        body.add(BodyMeasurement(1, on(28), weightKg = 74.0)) // today's own correction counts
+        assertEquals(74.0, settings.settings.value.bodyWeightKg)
+    }
+
+    @Test
+    fun `a check deleted for its wrong date no longer holds the profile's weight`() = runTest {
+        body.add(BodyMeasurement(1, on(10), weightKg = 80.0))
+        body.add(BodyMeasurement(2, on(28), weightKg = 90.0)) // an old report, left on today
+        body.delete(2)
+        assertEquals(80.0, settings.settings.value.bodyWeightKg)
+        body.add(BodyMeasurement(3, on(1), weightKg = 90.0)) // again, with its own date
+        assertEquals(80.0, settings.settings.value.bodyWeightKg)
+
+        settings.setBodyWeightKg(75.0, measuredAt = Evening.now()) // typed in since: not the deleted check's
+        body.add(BodyMeasurement(4, on(28), weightKg = null, bodyFatPercent = 20.0))
+        body.delete(4)
+        body.delete(1)
+        body.add(BodyMeasurement(5, on(2), weightKg = 79.0))
+        assertEquals(75.0, settings.settings.value.bodyWeightKg)
+    }
+
+    @Test
+    fun `deleting a check leaves a weight that only happens to be the same`() = runTest {
+        body.add(BodyMeasurement(1, on(1), weightKg = 80.0))
+        body.add(BodyMeasurement(2, on(10), weightKg = 85.0))
+        settings.setBodyWeightKg(80.0, measuredAt = Evening.now()) // typed in today
+
+        body.delete(1)
+
+        assertEquals(80.0 to Evening.now(), settings.settings.value.let { it.bodyWeightKg to it.bodyWeightAt })
+    }
+
+    @Test
+    fun `deleting the only check leaves its weight until there's any other`() = runTest {
+        body.add(BodyMeasurement(1, on(28), weightKg = 90.0))
+
+        body.delete(1)
+
+        assertEquals(90.0 to Instant.EPOCH, settings.settings.value.let { it.bodyWeightKg to it.bodyWeightAt })
     }
 
     @Test
@@ -94,5 +165,15 @@ class BodyRepositoryImplTest {
         body.delete(1)
         assertTrue(body.observeMeasurements().first().isEmpty())
         assertEquals(0, db.query("SELECT COUNT(*) FROM body_segments", null).use { it.moveToFirst(); it.getInt(0) })
+    }
+
+    private object Evening : DateProvider {
+        override val zone: ZoneId = ZoneId.of("UTC")
+        override fun now(): Instant = Instant.parse("2026-09-28T18:00:00Z")
+        override fun today(): Flow<LocalDate> = flowOf(on(28))
+    }
+
+    private companion object {
+        fun on(day: Int): LocalDate = LocalDate.of(2026, 9, day)
     }
 }

@@ -244,7 +244,7 @@ class WorkoutSummaryViewModelTest {
             insights += workoutId to insight
             session.value = session.value?.copy(insight = insight)
         }
-        override suspend fun deleteFinishedWorkout(workoutId: Long): Boolean {
+        override suspend fun deleteFinishedWorkout(workoutId: Long, exerciseIds: Collection<Long>): Boolean {
             if (failWrites) error("Disk full")
             session.value = null // like Room: the observed workout is gone
             return true
