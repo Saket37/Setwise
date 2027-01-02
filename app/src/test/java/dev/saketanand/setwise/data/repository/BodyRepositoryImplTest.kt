@@ -88,6 +88,22 @@ class BodyRepositoryImplTest {
     }
 
     @Test
+    fun `a check deleted for its wrong date no longer holds the profile's weight`() = runTest {
+        body.add(BodyMeasurement(1, on(10), weightKg = 80.0))
+        body.add(BodyMeasurement(2, on(28), weightKg = 90.0)) // an old report, left on today
+        body.delete(2)
+        body.add(BodyMeasurement(3, on(1), weightKg = 90.0)) // again, with its own date
+        assertEquals(80.0, settings.settings.value.bodyWeightKg)
+
+        settings.setBodyWeightKg(75.0, measuredAt = Evening.now()) // typed in since: not the deleted check's
+        body.add(BodyMeasurement(4, on(28), weightKg = null, bodyFatPercent = 20.0))
+        body.delete(4)
+        body.delete(1)
+        body.add(BodyMeasurement(5, on(2), weightKg = 79.0))
+        assertEquals(75.0, settings.settings.value.bodyWeightKg)
+    }
+
+    @Test
     fun `adding one with the same id edits it, and delete removes it`() = runTest {
         body.add(BodyMeasurement(1, on(1), weightKg = 80.0))
         body.add(BodyMeasurement(2, on(2), weightKg = 79.0))

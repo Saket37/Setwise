@@ -8,6 +8,7 @@ import dev.saketanand.setwise.domain.model.BodyMeasurement
 import dev.saketanand.setwise.domain.repository.BodyRepository
 import dev.saketanand.setwise.domain.repository.UserSettingsRepository
 import dev.saketanand.setwise.util.DateProvider
+import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -25,14 +26,19 @@ class BodyRepositoryImpl(
     override suspend fun add(measurement: BodyMeasurement) {
         bodyMeasurementDao.save(measurement.toEntity(), measurement.segmentEntities())
         // The newest weight is the profile's (calorie estimates use it), also if that isn't a check's:
-        // one typed in Settings or from a scale, after the day of the newest check.
+        // one typed in Settings or from a scale, after the newest check. On the day of a check that's
+        // added or edited now, the check counts.
         val newest = observeMeasurements().first().firstOrNull { it.weightKg != null } ?: return
+        val endOfDay = newest.measuredOn.plusDays(1).atStartOfDay(dateProvider.zone).toInstant()
+        val measuredAt = if (newest.id == measurement.id) minOf(dateProvider.now(), endOfDay) else newest.measuredOn.atStartOfDay(dateProvider.zone).toInstant()
         val profile = userSettings.settings.first()
-        if (newest.id != measurement.id && profile.bodyWeightKg != null) return // only an old one was added
-        val dayAfter = newest.measuredOn.plusDays(1).atStartOfDay(dateProvider.zone).toInstant()
-        val measuredAt = minOf(dateProvider.now(), dayAfter)
         if (profile.bodyWeightKg == null || profile.bodyWeightAt?.isAfter(measuredAt) != true) userSettings.setBodyWeightKg(newest.weightKg, measuredAt)
     }
 
-    override suspend fun delete(id: Long) = bodyMeasurementDao.delete(id)
+    override suspend fun delete(id: Long) {
+        val weight = observeMeasurements().first().firstOrNull { it.id == id }?.weightKg
+        bodyMeasurementDao.delete(id)
+        // Probably a mistake (a wrong date), so any other weight counts as newer from now on.
+        if (weight != null && weight == userSettings.settings.first().bodyWeightKg) userSettings.setBodyWeightKg(weight, Instant.EPOCH)
+    }
 }
