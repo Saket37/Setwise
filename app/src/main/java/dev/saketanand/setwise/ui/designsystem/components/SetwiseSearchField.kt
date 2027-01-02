@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -46,6 +47,8 @@ fun SetwiseSearchField(
     state: TextFieldState,
     placeholder: String,
     modifier: Modifier = Modifier,
+    /** Another one on a surface that has this colour itself, e.g. a dialog. */
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
@@ -66,7 +69,7 @@ fun SetwiseSearchField(
             Row(
                 modifier = Modifier
                     .heightIn(min = 52.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+                    .background(containerColor, CircleShape)
                     .padding(start = 18.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

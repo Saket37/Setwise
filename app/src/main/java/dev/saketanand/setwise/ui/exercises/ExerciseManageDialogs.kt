@@ -75,7 +75,11 @@ private fun MergeDialog(exerciseName: String, merge: ManageExerciseUi.Merge, onA
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(pluralStringResource(R.plurals.merge_exercise_message, merge.workouts, exerciseName, merge.workouts))
-                SetwiseSearchField(state = search, placeholder = stringResource(R.string.search_exercises))
+                SetwiseSearchField(
+                    state = search,
+                    placeholder = stringResource(R.string.search_exercises),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                )
                 if (merge.candidates.isEmpty()) {
                     Text(
                         text = stringResource(R.string.merge_exercise_none),
