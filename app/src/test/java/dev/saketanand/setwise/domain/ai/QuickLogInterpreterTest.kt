@@ -102,11 +102,28 @@ class QuickLogInterpreterTest {
         val backSquat = exercise(7, "Back Squat (Barbell)")
         val all = library + frontSquat + backSquat
 
-        val done = interpreter.interpret("squat 3x5 at 100", session, null, recent = listOf(backSquat), all) as QuickLogResult.Sets
-        assertEquals(QuickLogTarget(backSquat, null, "squat"), done.target)
-        // Never done: without the model, the first library name with "squat", shown to check.
+        val done = interpreter.interpret("squat 3x5 at 100", session, null, recent = listOf(frontSquat), all) as QuickLogResult.Sets
+        assertEquals(QuickLogTarget(frontSquat, null, "squat"), done.target)
+        // Never done: the one people mean by it, not the first library name with "squat".
         val library = interpreter.interpret("squat 3x5 at 100", session, null, recent = emptyList(), all) as QuickLogResult.Sets
-        assertEquals(frontSquat, library.target.exercise)
+        assertEquals(backSquat, library.target.exercise)
+    }
+
+    @Test
+    fun `a short name is the one they do, whatever it's done with`() = runTest {
+        val flat = exercise(6, "Bench Press (Dumbbell)")
+        val smith = exercise(7, "Bench Press (Smith Machine)")
+        val incline = exercise(8, "Incline Bench Press (Dumbbell)")
+        val dip = exercise(9, "Bench Dip", ExerciseType.BODYWEIGHT)
+        val all = listOf(dip, bench, flat, smith, incline)
+        val empty = session.copy(exercises = emptyList())
+        suspend fun said(line: String, vararg done: Exercise) =
+            (interpreter.interpret(line, empty, null, done.toList(), all) as QuickLogResult.Sets).target.exercise
+
+        assertEquals(flat, said("bench 3x8 at 30", flat, incline, dip))
+        assertEquals(bench, said("bench 3x8 at 60", flat, bench, incline)) // the usual one, if they do it
+        assertEquals(bench, said("bench 3x8 at 60", flat, smith, dip)) // no telling which
+        assertEquals(smith, said("smith machine bench 3x8 at 60", flat, incline)) // said, so not the one they do
     }
 
     @Test

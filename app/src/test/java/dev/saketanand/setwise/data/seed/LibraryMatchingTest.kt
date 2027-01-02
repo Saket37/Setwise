@@ -29,6 +29,7 @@ class LibraryMatchingTest {
     private val library: List<Exercise> = Json { ignoreUnknownKeys = true }
         .decodeFromString<ExerciseSeedFile>(File("src/main/assets/exercises.json").readText())
         .exercises.mapIndexed { i, dto -> dto.toEntity().copy(id = i + 1L).toDomain() }
+        .sortedBy { it.name.lowercase() } // as the app gets it: Bench Dip before Bench Press
 
     private val model = FakeOnDeviceModel()
     private val assistant = ExerciseAssistant(model)
@@ -70,6 +71,61 @@ class LibraryMatchingTest {
             ),
             plan.workouts.single().exercises.map { it.match?.name },
         )
+    }
+
+    @Test
+    fun `short names mean the exercise people say them for`() = runTest {
+        val expected = mapOf(
+            "bench" to "Bench Press (Barbell)",
+            "flat bench" to "Bench Press (Barbell)",
+            "db bench" to "Bench Press (Dumbbell)",
+            "dumbbell press" to "Bench Press (Dumbbell)",
+            "incline press" to "Incline Bench Press (Barbell)",
+            "squats" to "Back Squat (Barbell)",
+            "split squat" to "Bulgarian Split Squat (Dumbbell)",
+            "lunges" to "Walking Lunge (Dumbbell)",
+            "hamstring curl" to "Lying Leg Curl",
+            "calf raise" to "Standing Calf Raise (Machine)",
+            "standing calf raises" to "Standing Calf Raise (Machine)",
+            "rows" to "Bent-over Row (Barbell)",
+            "Barbell Row" to "Bent-over Row (Barbell)",
+            "Row (Barbell)" to "Bent-over Row (Barbell)",
+            "Dumbbell Row" to "Single-arm Row (Dumbbell)",
+            "one arm row" to "Single-arm Row (Dumbbell)",
+            "pulldown" to "Lat Pulldown (Wide Grip)",
+            "hyperextension" to "Back Extension",
+            "hyperextensions" to "Back Extension",
+            "dips" to "Chest Dip",
+            "fly" to "Chest Fly (Dumbbell)",
+            "side raise" to "Lateral Raise (Dumbbell)",
+            "cable pushdown" to "Triceps Pushdown (Cable - Straight Bar)",
+            "overhead extension" to "Overhead Triceps Extension (Dumbbell)",
+            "kickback" to "Triceps Kickback (Dumbbell)",
+            "farmer's walk" to "Farmer's Carry",
+            "farmers walk" to "Farmer's Carry",
+            "farmers carry" to "Farmer's Carry",
+            "bike" to "Stationary Bike",
+            "air bike" to "Assault Bike",
+            "rower" to "Rowing Machine",
+            "stairmaster" to "Stair Climber",
+            "stair master" to "Stair Climber",
+            "jogging" to "Outdoor Run",
+            // Said with something else, it's another exercise, or none.
+            "bench dips" to "Bench Dip",
+            "upright row" to "Upright Row (Barbell)",
+            "nordic curl" to "Nordic Hamstring Curl",
+            "smith machine squat" to "Squat (Smith Machine)",
+            "seated calf raise" to "Seated Calf Raise (Machine)",
+            "Row (Band)" to null,
+        )
+        assertEquals(expected, expected.mapValues { (typed, _) -> assistant.findMatch(ExerciseNames.soundAlikeFixed(typed, library), library)?.name })
+    }
+
+    @Test
+    fun `the quick log's own example is the bench press, also the first time`() = runTest {
+        val empty = WorkoutSession(1, "Workout", null, Instant.EPOCH, null, emptyList())
+        val result = QuickLogInterpreter(model, assistant).interpret("bench 3x8 at 60", empty, null, recent = emptyList(), library)
+        assertEquals("Bench Press (Barbell)", (result as QuickLogResult.Sets).target.exercise.name)
     }
 
     @Test
