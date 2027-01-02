@@ -111,6 +111,27 @@ class QuickLogParserTest {
     }
 
     @Test
+    fun `a set count isn't for the first of the reps it counts`() {
+        // "3 sets" of what follows: each its own. The 3 is named as not read.
+        for (to in listOf(": ", ", ", " - ", ":", " ")) {
+            assertEquals(to, reps(12, 10, 8), QuickLogParser.parse("pull ups 3 sets${to}12 reps, 10 reps, 8 reps").sets)
+            assertEquals(to, reps(12, 10), QuickLogParser.parse("pull ups 2 sets${to}12 reps, 10 reps").sets)
+            val each = kg(60.0, 8) + kg(65.0, 8) + kg(70.0, 6)
+            assertEquals(to, each, QuickLogParser.parse("bench 3 sets${to}8 reps at 60, 8 reps at 65, 6 reps at 70").sets)
+        }
+        // For what's before it, not the next one.
+        assertEquals(kg(60.0, 8) + kg(80.0, 5), QuickLogParser.parse("bench 8 reps at 60kg 3 sets, 5 reps at 80kg").sets)
+        // One count for one set of reps, each time.
+        for (to in listOf(": ", ", ", " - ", " ")) {
+            check("pull ups 3 sets${to}8 reps", "pull ups", reps(8, 8, 8))
+            check("bench 3 sets${to}8 reps at 60, 2 sets${to}5 reps at 80", "bench", kg(60.0, 8, 3) + kg(80.0, 5, 2))
+            check("bench 2 sets${to}8 reps at 60, 2 sets${to}5 reps at 80", "bench", kg(60.0, 8, 2) + kg(80.0, 5, 2))
+        }
+        check("bench 3 sets, 8 reps, 60kg", "bench", kg(60.0, 8, 3))
+        check("bench 3 sets 8 reps at 60, 5 reps at 80", "bench", kg(60.0, 8, 3) + kg(80.0, 5))
+    }
+
+    @Test
     fun `without commas a weight goes with what's said next to it`() {
         check("squat 60kg for 10 3 sets of 5 at 100kg 2 sets of 3 at 110kg", "squat", kg(60.0, 10) + kg(100.0, 5, 3) + kg(110.0, 3, 2))
         check("bench 3x8 60kg 5 reps", "bench", reps(8, 8, 8) + kg(60.0, 5))

@@ -304,7 +304,7 @@ object QuickLogParser {
             val before = t
             t = t.replace(DIGIT_X_DIGIT, "$1 x ")
         } while (t != before)
-        return UNITS_AND_WORDS.rewrite(t).trim()
+        return UNITS_AND_WORDS.rewrite(t).withCountsAtReps().replace(SPACES, " ").trim()
     }
 
     /** A pattern between spaces, without taking them: patterns can follow each other directly. */
@@ -326,6 +326,8 @@ object QuickLogParser {
         Regex("(?<=\\d| )(kgs?|kilos?)(?:x| by )(?=\\d)") to "$1 x ",
         // 37,5 → 37.5; but "5,5,5" is a list of reps, not a decimal.
         DECIMAL_COMMA to "$1.$2",
+        // After "3 sets", two spaces: withCountsAtReps needs to know.
+        Regex("(?<=\\bsets?) ?(?:[,;:]|[-–](?= ))(?= ?\\d)") to "  ",
         BETWEEN_PARTS to " ",
         Regex("(\\d) (?:by|times) (?=\\d)") to "$1 x ", // "3 by 8", spoken
         // A lone "x12": 12 reps, not part of "a x b". Either the x is attached to its number
@@ -342,11 +344,8 @@ object QuickLogParser {
         Regex("\\b(seconds?|secs?)\\b") to "s",
         Regex("\\b(minutes?|mins?)\\b") to "min",
         Regex("\\breps?\\b") to "rep",
-        // "3 sets 8 reps", but not the one in "60 for 8 for 3 sets, 5 reps" or "60kg 8 reps 3 sets, 5 reps".
-        Regex("(?<!for \\d{1,3} for )(?<!rep )(?<!rep for )(\\b\\d+ sets?) +(?=\\d+ (?:rep|s)\\b)") to "$1 of ",
         Regex("\\bkg xr (?=\\d)") to "kg x ", // the x of "60kg x 8" isn't a lone one
         LAST_ONE to "lastset",
-        Regex("\\s+") to " ",
     )
     private val CLOCK = Regex("(?<![\\d:])(\\d{1,2}):([0-5]\\d)(?![\\d:])(?: ?min(?:ute)?s?\\b)?")
     private val MINUTES_SECONDS = Regex("(?<![\\d.])$N ?min(?:ute)?s?\\b(?: (?:and )?(\\d{1,2}) ?s(?:ec|econd)?s?\\b)?")
@@ -447,3 +446,25 @@ object QuickLogParser {
 }
 
 private fun List<Pair<Regex, String>>.rewrite(text: String) = fold(text) { all, (regex, with) -> all.replace(regex, with) }
+
+/**
+ * "3 sets 8 reps" → "3 sets of 8 reps". Not if the line lists as many ("3 sets: 12 reps, 10 reps, 8
+ * reps"). After a comma or a colon only if it says a count, then its reps, each time: in "8 reps at
+ * 60kg 3 sets, 5 reps at 80kg" the count is for what's before it.
+ */
+private fun String.withCountsAtReps(): String {
+    val counts = COUNT.findAll(this).toList()
+    val reps = REPS.findAll(this).toList()
+    val isTotal = reps.size > 1 && counts.singleOrNull()?.groupValues?.get(1)?.toIntOrNull() == reps.size
+    val inPairs = counts.size == reps.size && counts.zip(reps).all { (count, its) -> count.range.first < its.range.first }
+    return if (isTotal) this else replace(if (inPairs) COUNT_THEN_REPS else COUNT_AT_REPS, "$1 of ")
+}
+
+private val SPACES = Regex("\\s+")
+private val COUNT = Regex("\\b(\\d+) sets?\\b")
+private val REPS = Regex("\\b\\d+ (?:rep|s)\\b")
+
+/** Not the one in "60 for 8 for 3 sets, 5 reps" or "60kg 8 reps 3 sets, 5 reps". */
+private const val COUNT_OF_ITS_OWN = "(?<!for \\d{1,3} for )(?<!rep )(?<!rep for )(\\b\\d+ sets?)"
+private val COUNT_AT_REPS = Regex("$COUNT_OF_ITS_OWN (?=\\d+ (?:rep|s)\\b)")
+private val COUNT_THEN_REPS = Regex("$COUNT_OF_ITS_OWN +(?=\\d+ (?:rep|s)\\b)")
