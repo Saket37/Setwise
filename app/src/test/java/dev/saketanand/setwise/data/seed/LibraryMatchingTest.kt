@@ -224,10 +224,13 @@ class LibraryMatchingTest {
             "pushdowns" to "Triceps Pushdown (Cable - Straight Bar)",
             "kickbacks" to "Triceps Kickback (Dumbbell)",
             "crunches" to "Crunch",
+            "shrugs" to "Shrug (Barbell)",
+            "thrusts" to "Hip Thrust (Barbell)",
             "barbell shrugs" to "Shrug (Barbell)",
             "barbell hip thrusts" to "Hip Thrust (Barbell)",
         )
         assertEquals(expected, expected.mapValues { (typed, _) -> assistant.findMatch(typed, library)?.name })
+        assertEquals(expected, expected.mapValues { (typed, _) -> assistant.findMatch(ExerciseNames.soundAlikeFixed(typed, library), library)?.name })
     }
 
     @Test

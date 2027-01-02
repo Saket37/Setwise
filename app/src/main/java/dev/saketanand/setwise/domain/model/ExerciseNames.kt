@@ -257,6 +257,8 @@ private val SHORT_NAMES = listOf(
     "Hyperextension" to "Back Extension",
     "Hyperextensions" to "Back Extension",
     "Dip" to "Chest Dip",
+    "Shrug" to "Shrug (Barbell)",
+    "Thrust" to "Hip Thrust (Barbell)",
     "Fly" to "Chest Fly (Dumbbell)",
     "Side Raise" to "Lateral Raise (Dumbbell)",
     "Pushdown" to "Triceps Pushdown (Cable - Straight Bar)",
