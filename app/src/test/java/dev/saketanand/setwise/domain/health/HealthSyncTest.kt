@@ -299,9 +299,35 @@ class HealthSyncTest {
         assertEquals(582 to "heart_rate", session.calories to session.caloriesSource)
         assertEquals(Intensity.Moderate, session.intensity)
         assertEquals(582, store.workouts.values.single().session.calories)
+        val saves = store.saves
+        repeat(2) { sync.refresh() }
+        assertEquals(saves, store.saves)
+
+        clock.now = noon.plusSeconds(26 * 3_600) // a day after its end: it has settled
+        sync.refresh()
         val reads = store.heartRateReads
         sync.refresh()
         assertEquals(reads, store.heartRateReads)
+    }
+
+    @Test
+    fun `a watch that sends its readings in parts gives the calories of all of them in the end`() = test {
+        val lifting = heartRate(100, minutes = 45).single()
+        val running = heartRate(160, start = noon.plusSeconds(45 * 60), minutes = 15).single()
+        workouts.put(withFormula())
+        store.heartRate = listOf(lifting)
+        start()
+        assertEquals(401, workouts.sessions.value.single().calories) // what's known so far
+
+        store.heartRate = listOf(lifting + running)
+        sync.refresh()
+
+        assertEquals(537 to "heart_rate", workouts.sessions.value.single().let { it.calories to it.caloriesSource })
+        assertEquals(537, store.workouts.values.single().session.calories)
+
+        store.heartRate = emptyList() // the watch's app was removed: what was worked out stays
+        sync.refresh()
+        assertEquals(537, workouts.sessions.value.single().calories)
     }
 
     @Test

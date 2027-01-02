@@ -75,14 +75,14 @@ class HealthSync(
         combine(
             // Once a workout has the app's own estimate, so the two don't write over each other.
             workoutRepository.observeFinishedStamps()
-                .map { stamps -> stamps.filter { it.calories != null && it.caloriesSource != HeartRateCalories.SOURCE && it.hasLength } }
+                .map { stamps -> stamps.filter { it.calories != null && it.hasLength } }
                 .distinctUntilChanged(),
             userSettings.settings.map { listOf(it.sex, it.birthYear, it.bodyWeightKg) }.distinctUntilChanged(),
         ) { stamps, _ -> stamps }
     }.eachPass("Calories from heart rate") { stamps ->
         val person = person() ?: return@eachPass
-        val recent = dateProvider.now() - HEART_RATE_WINDOW
-        stamps.filter { it.endedAt > recent }.forEach { stamp ->
+        val now = dateProvider.now()
+        stamps.filter { it.endedAt > now - if (it.caloriesSource == HeartRateCalories.SOURCE) SETTLED_AFTER else HEART_RATE_WINDOW }.forEach { stamp ->
             attempt("Heart rate of workout ${stamp.id}") { estimate(stamp, person) }
         }
     }
@@ -99,6 +99,7 @@ class HealthSync(
             Log.i(TAG, "Workout ${stamp.id}: its heart rate doesn't fit what was logged, so it isn't used")
             return
         }
+        if (session.caloriesSource == HeartRateCalories.SOURCE && session.calories == measured.kcal) return // nothing new
         workoutRepository.setCalories(stamp.id, CalorieEstimate(measured.kcal, session.intensity ?: formula.intensity), HeartRateCalories.SOURCE)
     }
 
@@ -135,6 +136,9 @@ class HealthSync(
 
         /** A watch can take days to send its readings; older workouts keep the estimate they have. */
         val HEART_RATE_WINDOW: Duration = Duration.ofDays(7)
+
+        /** It can also send them in parts: what the first gave is worked out again until then. */
+        val SETTLED_AFTER: Duration = Duration.ofDays(1)
 
         /** The heart rate's calories may be this much of the formula's, which only knows sets and times. */
         val PLAUSIBLE = 0.5..3.0
