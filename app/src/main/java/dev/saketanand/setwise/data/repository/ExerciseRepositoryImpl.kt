@@ -6,6 +6,7 @@ import dev.saketanand.setwise.data.mapper.toDomain
 import dev.saketanand.setwise.domain.model.CardioMetric
 import dev.saketanand.setwise.domain.model.CreateExerciseResult
 import dev.saketanand.setwise.domain.model.Exercise
+import dev.saketanand.setwise.domain.model.ExerciseSearch
 import dev.saketanand.setwise.domain.model.ExerciseType
 import dev.saketanand.setwise.domain.model.NewExercise
 import dev.saketanand.setwise.domain.model.RecentExercise
@@ -47,10 +48,12 @@ class ExerciseRepositoryImpl(
     override fun observeExercise(id: Long): Flow<Exercise?> =
         exerciseDao.observeById(id).map { it?.toDomain() }
 
-    override fun observeExercises(query: String, muscleGroup: String?): Flow<List<Exercise>> =
-        exerciseDao.observeExercises(query.trim(), muscleGroup)
-            // Outer map: Flow operator (each emission). Inner map: List (each row).
-            .map { entities -> entities.map { it.toDomain() } }
+    override fun observeExercises(query: String, muscleGroup: String?): Flow<List<Exercise>> {
+        val search = ExerciseSearch(query)
+        // Outer map: Flow operator (each emission). Inner map: List (each row).
+        return exerciseDao.observeExercises(muscleGroup)
+            .map { entities -> search.find(entities) { it.name }.map { it.toDomain() } }
+    }
 
     override fun observeMuscleGroups(): Flow<List<String>> = exerciseDao.observeMuscleGroups()
 
