@@ -332,9 +332,8 @@ class ActiveWorkoutViewModel(
         val state = state.value
         when {
             state.isFinishing -> Unit
-            isEditingFinished && state.incompleteSets > 0 -> showDialog(ActiveWorkoutDialog.FinishWithIncompleteSets(state.incompleteSets))
-            isEditingFinished -> finish()
-            state.completedSets == 0 -> showDialog(ActiveWorkoutDialog.NothingLogged)
+            // Nothing ticked off: saving would leave an empty workout (#210).
+            state.completedSets == 0 -> showDialog(if (isEditingFinished) ActiveWorkoutDialog.NothingLeft else ActiveWorkoutDialog.NothingLogged)
             state.incompleteSets > 0 -> showDialog(ActiveWorkoutDialog.FinishWithIncompleteSets(state.incompleteSets))
             else -> finish()
         }
@@ -387,11 +386,17 @@ class ActiveWorkoutViewModel(
 
     private fun discard() {
         showDialog(null)
+        if (isEditingFinished) return deleteEdited()
         write {
             workoutRepository.discardWorkout(workoutId)
             restTimer.cancel(workoutId)
             close()
         }
+    }
+
+    /** Deletes the finished workout being edited; seeing it gone closes this screen, then its summary. */
+    private fun deleteEdited() = write {
+        if (!workoutRepository.deleteFinishedWorkout(workoutId, exerciseIdsAtStart.orEmpty())) eventChannel.trySend(ActiveWorkoutEvent.SaveFailed)
     }
 
     /** Leaves the screen once, however many reasons there are (discard + the row disappearing). */
