@@ -108,7 +108,7 @@ class CreateExerciseViewModel(
                 .mapLatest { name -> if (name.length < MIN_MATCH_LENGTH) null else assistant.suggestDetails(name) }
                 .collect { suggestion ->
                     this@CreateExerciseViewModel.suggestion.value = suggestion
-                    suggestion?.let { apply(it) }
+                    apply(suggestion)
                 }
         }
     }
@@ -214,21 +214,19 @@ class CreateExerciseViewModel(
         picked = Field.entries.map { it.name }.toSet(),
     )
 
-    /** The suggestion, into each field the user hasn't picked. */
-    private fun apply(suggestion: ExerciseSuggestion) {
-        val guess = suggestion.guess
+    /**
+     * The suggestion, into each field the user hasn't picked. What it says nothing about goes back
+     * to the default: it may be from an earlier name (#222).
+     */
+    private fun apply(suggestion: ExerciseSuggestion?) {
+        val guess = suggestion?.guess
+        val kind = guess?.type?.let { type -> ExerciseKindOption.entries.firstOrNull { it.type == type && it.isTimed == guess.isTimed } }
+            ?: ExerciseKindOption.WeightReps
         update { form ->
             var next = form
-            val kind = guess.type?.let { type -> ExerciseKindOption.entries.firstOrNull { it.type == type && it.isTimed == guess.isTimed } }
-            if (kind != null && Field.Kind.name !in form.picked && kind != form.kind) {
-                next = next.copy(kind = kind, restSec = null).let { if (Field.Equipment.name !in form.picked) it.copy(equipment = null) else it }
-            }
-            if (guess.muscleGroup != null && guess.muscleGroup != CARDIO && Field.Muscle.name !in form.picked) {
-                next = next.copy(muscleGroup = guess.muscleGroup)
-            }
-            if (guess.equipment != null && Field.Equipment.name !in form.picked) {
-                next = next.copy(equipment = guess.equipment)
-            }
+            if (Field.Kind.name !in form.picked && kind != form.kind) next = next.copy(kind = kind, restSec = null)
+            if (Field.Muscle.name !in form.picked) next = next.copy(muscleGroup = guess?.muscleGroup?.takeUnless { it == CARDIO })
+            if (Field.Equipment.name !in form.picked) next = next.copy(equipment = guess?.equipment)
             next
         }
     }
