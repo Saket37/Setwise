@@ -29,6 +29,7 @@ class LibraryMatchingTest {
     private val library: List<Exercise> = Json { ignoreUnknownKeys = true }
         .decodeFromString<ExerciseSeedFile>(File("src/main/assets/exercises.json").readText())
         .exercises.mapIndexed { i, dto -> dto.toEntity().copy(id = i + 1L).toDomain() }
+        .sortedBy { it.name.lowercase() } // as the app gets it: Bench Dip before Bench Press
 
     private val model = FakeOnDeviceModel()
     private val assistant = ExerciseAssistant(model)
@@ -70,6 +71,97 @@ class LibraryMatchingTest {
             ),
             plan.workouts.single().exercises.map { it.match?.name },
         )
+    }
+
+    @Test
+    fun `short names mean the exercise people say them for`() = runTest {
+        val expected = mapOf(
+            "bench" to "Bench Press (Barbell)",
+            "flat bench" to "Bench Press (Barbell)",
+            "db bench" to "Bench Press (Dumbbell)",
+            "dumbbell press" to "Bench Press (Dumbbell)",
+            "incline press" to "Incline Bench Press (Barbell)",
+            "squats" to "Back Squat (Barbell)",
+            "deadlift" to "Deadlift (Barbell)",
+            "deadlifts" to "Deadlift (Barbell)",
+            "trap bar deadlifts" to "Deadlift (Trap Bar)",
+            "dumbbell deadlifts" to "Deadlift (Dumbbell)",
+            "split squat" to "Bulgarian Split Squat (Dumbbell)",
+            "lunges" to "Walking Lunge (Dumbbell)",
+            "hamstring curl" to "Lying Leg Curl",
+            "calf raise" to "Standing Calf Raise (Machine)",
+            "standing calf raises" to "Standing Calf Raise (Machine)",
+            "rows" to "Bent-over Row (Barbell)",
+            "Barbell Row" to "Bent-over Row (Barbell)",
+            "Row (Barbell)" to "Bent-over Row (Barbell)",
+            "Dumbbell Row" to "Single-arm Row (Dumbbell)",
+            "one arm row" to "Single-arm Row (Dumbbell)",
+            "pulldown" to "Lat Pulldown (Wide Grip)",
+            "rope pulldown" to "Straight-arm Pulldown (Rope)",
+            "cable rope pulldown" to "Straight-arm Pulldown (Rope)",
+            "bench press" to "Bench Press (Barbell)",
+            "hyperextension" to "Back Extension",
+            "hyperextensions" to "Back Extension",
+            "dips" to "Chest Dip",
+            "fly" to "Chest Fly (Dumbbell)",
+            "side raise" to "Lateral Raise (Dumbbell)",
+            "cable pushdown" to "Triceps Pushdown (Cable - Straight Bar)",
+            "overhead extension" to "Overhead Triceps Extension (Dumbbell)",
+            "kickback" to "Triceps Kickback (Dumbbell)",
+            "farmer's walk" to "Farmer's Carry",
+            "farmers walk" to "Farmer's Carry",
+            "farmers" to "Farmer's Carry",
+            "farmers carry" to "Farmer's Carry",
+            "bike" to "Stationary Bike",
+            "air bike" to "Assault Bike",
+            "rower" to "Rowing Machine",
+            "stairmaster" to "Stair Climber",
+            "stair master" to "Stair Climber",
+            "jogging" to "Outdoor Run",
+            // Said with something else, it's another exercise, or none.
+            "bench dips" to "Bench Dip",
+            "upright row" to "Upright Row (Barbell)",
+            "nordic curl" to "Nordic Hamstring Curl",
+            "smith machine squat" to "Squat (Smith Machine)",
+            "smith machine calf raise" to "Standing Calf Raise (Smith Machine)",
+            "seated calf raise" to "Seated Calf Raise (Machine)",
+            "Row (Band)" to null,
+        )
+        assertEquals(expected, expected.mapValues { (typed, _) -> assistant.findMatch(ExerciseNames.soundAlikeFixed(typed, library), library)?.name })
+    }
+
+    @Test
+    fun `a Smith machine or a rope counts for more than what else is said, whatever was done before`() = runTest {
+        val expected = mapOf(
+            "smith machine barbell squat" to "Squat (Smith Machine)",
+            "barbell bench press on smith machine" to "Bench Press (Smith Machine)",
+            "smith machine barbell shrug" to "Shrug (Smith Machine)",
+            "cable rope pushdown" to "Triceps Pushdown (Cable - Rope)",
+            "rope cable pushdown" to "Triceps Pushdown (Cable - Rope)",
+        )
+        val usual = setOf("Back Squat (Barbell)", "Bench Press (Barbell)", "Shrug (Barbell)", "Triceps Pushdown (Cable - Straight Bar)")
+        for (done in listOf(emptyList(), library.filter { it.name in usual })) {
+            assertEquals(expected, expected.mapValues { (typed, _) -> assistant.findMatch(typed, listOf(done), library)?.name })
+        }
+    }
+
+    @Test
+    fun `a typo as close to a word as to its plural is still corrected`() = runTest {
+        val expected = mapOf(
+            "hip thruts" to "Hip Thrust (Barbell)",
+            "lat pulldows" to "Lat Pulldown (Wide Grip)",
+            "triceps pushdows" to "Triceps Pushdown (Cable - Straight Bar)",
+            "db shrus" to "Shrug (Dumbbell)",
+            "thrusers" to "Thruster",
+        )
+        assertEquals(expected, expected.mapValues { (typed, _) -> assistant.findMatch(ExerciseNames.soundAlikeFixed(typed, library), library)?.name })
+    }
+
+    @Test
+    fun `the quick log's own example is the bench press, also the first time`() = runTest {
+        val empty = WorkoutSession(1, "Workout", null, Instant.EPOCH, null, emptyList())
+        val result = QuickLogInterpreter(model, assistant).interpret("bench 3x8 at 60", empty, null, recent = emptyList(), library)
+        assertEquals("Bench Press (Barbell)", (result as QuickLogResult.Sets).target.exercise.name)
     }
 
     @Test
@@ -156,6 +248,24 @@ class LibraryMatchingTest {
         assertEquals("Bench Press (Barbell)", said.target.exercise.name)
     }
 
+    /** New exercise looks a name up as it's typed, without putting misheard words right first. */
+    @Test
+    fun `short names in the plural`() = runTest {
+        val expected = mapOf(
+            "dips" to "Chest Dip",
+            "pulldowns" to "Lat Pulldown (Wide Grip)",
+            "pushdowns" to "Triceps Pushdown (Cable - Straight Bar)",
+            "kickbacks" to "Triceps Kickback (Dumbbell)",
+            "crunches" to "Crunch",
+            "shrugs" to "Shrug (Barbell)",
+            "thrusts" to "Hip Thrust (Barbell)",
+            "barbell shrugs" to "Shrug (Barbell)",
+            "barbell hip thrusts" to "Hip Thrust (Barbell)",
+        )
+        assertEquals(expected, expected.mapValues { (typed, _) -> assistant.findMatch(typed, library)?.name })
+        assertEquals(expected, expected.mapValues { (typed, _) -> assistant.findMatch(ExerciseNames.soundAlikeFixed(typed, library), library)?.name })
+    }
+
     @Test
     fun `a full name is that exercise, whatever they've done`() = runTest {
         val wrong = library.flatMap { exercise ->
@@ -222,6 +332,10 @@ class LibraryMatchingTest {
         // But an exercise's own name isn't another one that merely has its words.
         assertEquals("Chest Fly (Dumbbell)", matched("chest fly", today = emptyList(), earlier = listOf("Incline Chest Fly (Cable)")))
         assertEquals("Bench Press (Barbell)", matched("bench press", today = listOf("Incline Bench Press (Barbell)")))
+        assertEquals("Bench Press (Dumbbell)", matched("bench press", today = listOf("Bench Press (Dumbbell)")))
+        // A pec deck is a machine, so it isn't the fly they do with something else.
+        assertEquals("Chest Fly (Machine)", matched("pec deck", today = listOf("Chest Fly (Dumbbell)")))
+        assertEquals("Rear Delt Fly (Machine)", matched("reverse pec deck", today = emptyList(), earlier = listOf("Rear Delt Fly (Cable)")))
         assertEquals("Overhead Press (Barbell)", matched("overhead press", today = emptyList(), earlier = listOf("Seated Overhead Press (Barbell)")))
         // Nor is the barbell one the EZ bar's.
         assertEquals("Preacher Curl (EZ Bar)", matched("ez preacher curl", today = listOf("Preacher Curl (Barbell)")))

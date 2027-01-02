@@ -70,12 +70,15 @@ object ExerciseNames {
         val typedWords = words(typed)
         val core = typedWords.filter { it !in EQUIPMENT_WORDS }.sorted()
         val gear = typedWords.filter { it in EQUIPMENT_WORDS }.toSet()
-        // All the words first, its equipment too ("cable curl", "Face Pull (Cable)").
-        USUAL_VARIANTS[typedWords.sorted()]?.let { usual -> return library.firstOrNull { it.name == usual } }
-        // Then without equipment ("Lat Pulldown (Cable)").
-        val usual = USUAL_VARIANTS[core] ?: return null
-        val exercise = library.firstOrNull { it.name == usual } ?: return null
-        return exercise.takeIf { it.isDoneWith(gear) }
+        // All the words first, its equipment too ("cable curl", "Face Pull (Cable)"), then without
+        // equipment ("Lat Pulldown (Cable)").
+        val exact = USUAL_VARIANTS[typedWords.sorted()]
+        val usual = exact ?: USUAL_VARIANTS[core] ?: return null
+        library.firstOrNull { it.name == usual }?.let { exercise -> return exercise.takeIf { exact != null || it.isDoneWith(gear) } }
+        // Not among these (someone's own exercises): the one they do with other equipment. Not for a
+        // pec deck, which is a machine already.
+        if (gear.isNotEmpty() || "deck" in typedWords) return null
+        return library.singleOrNull { withoutEquipment(it.name) == withoutEquipment(usual) }
     }
 
     /**
@@ -113,16 +116,17 @@ object ExerciseNames {
             addAll(SYNONYMS.values)
         }
         // Right as they are, though no library name has them ("band" isn't "and"). Nothing is changed
-        // to them either: "bend over" is bent, and "rucking" isn't running.
-        val known = vocabulary + EQUIPMENT_WORDS
+        // to them either: "bend over" is bent, and "rucking" isn't running. A "rower" isn't a power clean.
+        val known = vocabulary + EQUIPMENT_WORDS + USUAL_VARIANTS.keys.flatten()
         return rawWords(typed).joinToString(" ") { word ->
             if (word in known || word.length < 3 || word.any { it.isDigit() }) return@joinToString word
             val allowed = if (word.length > 5) 2 else 1
             val closest = vocabulary.map { it to editDistance(word, it) }.filter { (_, d) -> d <= allowed }
             val best = closest.minOfOrNull { it.second } ?: return@joinToString word
             val tied = closest.filter { it.second == best }.map { it.first }
-            // A tie goes to the word it starts with: the same word with an ending ("pulled" → pull).
-            tied.singleOrNull() ?: tied.singleOrNull { word.startsWith(it) } ?: word
+            // A word and its plural are one ("thruts": thrust or thrusts). Another tie goes to the word it
+            // starts with: the same word with an ending ("pulled" → pull).
+            tied.distinctBy { words(it) }.singleOrNull() ?: tied.singleOrNull { word.startsWith(it) } ?: word
         }
     }
 
@@ -154,6 +158,7 @@ object ExerciseNames {
         "pushups" to "push up", "pullups" to "pull up", "chinups" to "chin up", "situps" to "sit up",
         "skullcrusher" to "skull crusher", "skullcrushers" to "skull crusher",
         "pulldown" to "pull down", "pushdown" to "push down",
+        "pulldowns" to "pull down", "pushdowns" to "push down",
     )
 
     private val SYNONYMS = mapOf(
@@ -162,6 +167,8 @@ object ExerciseNames {
         "presses" to "press", "curls" to "curl", "raises" to "raise", "rows" to "row",
         "squats" to "squat", "lunges" to "lunge", "flyes" to "fly", "flys" to "fly",
         "extensions" to "extension", "deadlifts" to "deadlift", "ups" to "up",
+        "dips" to "dip", "kickbacks" to "kickback", "crunches" to "crunch", "shrugs" to "shrug", "thrusts" to "thrust",
+        "thrusters" to "thruster",
     )
 
     /** What gym shorthand, or another word for the same thing, stands for: "ohp" → overhead, press; "military" → overhead. */
@@ -207,6 +214,7 @@ object ExerciseNames {
         "Glute Kickback" to "Glute Kickback (Cable)",
         // Names the library had before, other words for the same exercise.
         "Cable Curl" to "Bicep Curl (Cable - Straight Bar)",
+        "Cable Curl (Bar)" to "Bicep Curl (Cable - Straight Bar)",
         "Cable Crossover" to "Chest Fly (Cable)",
         "Pec Deck" to "Chest Fly (Machine)",
         "Reverse Pec Deck" to "Rear Delt Fly (Machine)",
@@ -227,11 +235,53 @@ object ExerciseNames {
         "Seated Overhead Press (Dumbbell)" to "Overhead Press (Dumbbell)",
         "Strict Military Press (Barbell)" to "Overhead Press (Barbell)",
         "Seated Calf Raise (Plate Loaded)" to "Seated Calf Raise (Machine)",
-    ).associate { (said, usual) -> words(said).sorted() to usual }
+    ).plus(SHORT_NAMES).associate { (said, usual) -> words(said).sorted() to usual }
 
     /** Words that don't tell exercises apart ("Bicep Curl" is a curl). */
     private val FILLER = setOf("the", "a", "with", "on", "and", "bicep", "biceps")
 }
+
+/** What people call an exercise for short, where the word alone would fit several ("bench" is in Bench Dip). */
+private val SHORT_NAMES = listOf(
+    "Bench" to "Bench Press (Barbell)",
+    "Flat Bench" to "Bench Press (Barbell)",
+    "Bench Press" to "Bench Press (Barbell)",
+    "Dumbbell Press" to "Bench Press (Dumbbell)",
+    "Incline Press" to "Incline Bench Press (Barbell)",
+    "Squat" to "Back Squat (Barbell)",
+    "Deadlift" to "Deadlift (Barbell)",
+    "Split Squat" to "Bulgarian Split Squat (Dumbbell)",
+    "Lunge" to "Walking Lunge (Dumbbell)",
+    "Hamstring Curl" to "Lying Leg Curl",
+    "Calf Raise" to "Standing Calf Raise (Machine)",
+    "Standing Calf Raise" to "Standing Calf Raise (Machine)",
+    "Row" to "Bent-over Row (Barbell)",
+    "Dumbbell Row" to "Single-arm Row (Dumbbell)",
+    "One-arm Row" to "Single-arm Row (Dumbbell)",
+    "Pulldown" to "Lat Pulldown (Wide Grip)",
+    "Rope Pulldown" to "Straight-arm Pulldown (Rope)",
+    "Cable Rope Pulldown" to "Straight-arm Pulldown (Rope)",
+    "Hyperextension" to "Back Extension",
+    "Hyperextensions" to "Back Extension",
+    "Dip" to "Chest Dip",
+    "Shrug" to "Shrug (Barbell)",
+    "Thrust" to "Hip Thrust (Barbell)",
+    "Fly" to "Chest Fly (Dumbbell)",
+    "Side Raise" to "Lateral Raise (Dumbbell)",
+    "Pushdown" to "Triceps Pushdown (Cable - Straight Bar)",
+    "Overhead Extension" to "Overhead Triceps Extension (Dumbbell)",
+    "Kickback" to "Triceps Kickback (Dumbbell)",
+    "Farmer's Walk" to "Farmer's Carry",
+    "Farmers" to "Farmer's Carry",
+    "Farmers Walk" to "Farmer's Carry",
+    "Farmers Carry" to "Farmer's Carry",
+    "Bike" to "Stationary Bike",
+    "Air Bike" to "Assault Bike",
+    "Rower" to "Rowing Machine",
+    "Stairmaster" to "Stair Climber",
+    "Stair Master" to "Stair Climber",
+    "Jogging" to "Outdoor Run",
+)
 
 /** Attachments and the like (Strong: "Triceps Pushdown (Cable - Straight Bar)", "Leg Press (Plate Loaded)"). */
 private val ATTACHMENT_WORDS = setOf("bar", "straight", "rope", "handle", "attachment", "plate", "loaded")
@@ -260,7 +310,8 @@ fun isOneWord(typed: String): Boolean = withoutEquipment(typed).size <= 1
 
 /**
  * What's typed it's done with is in its name or is its equipment: "(Machine)" isn't the bodyweight
- * Crunch, "(Cable - Bar)" isn't the barbell one, and "smith machine" isn't any machine. The name
+ * Crunch, "(Cable - Bar)" isn't the barbell one, and "smith machine" isn't any machine, or a barbell
+ * without one. A "cable rope pushdown" isn't the one with a bar. The name
  * goes before the equipment: Preacher Curl (Barbell)'s is an EZ bar, but that one has its own name.
  * An attachment alone fits anything whose name doesn't say what it's done with, and a "bar" may be
  * a barbell.
@@ -272,6 +323,8 @@ private fun Exercise.isDoneWith(gear: Collection<String>): Boolean {
     val (attachments, named) = gear.partition { it in ATTACHMENT_WORDS }
     val kinds = named.filter { it != "machine" }.ifEmpty { named }
     return when {
+        "smith" in kinds && "smith" !in own -> false
+        "rope" in attachments && "rope" !in own && nameWords.any { it in ATTACHMENT_WORDS } -> false
         kinds.isNotEmpty() -> kinds.any { it in own }
         attachments.isEmpty() || nameWords.none { it in EQUIPMENT_WORDS } -> true
         else -> attachments.any { it in own || (it == "bar" && "barbell" in own) }
