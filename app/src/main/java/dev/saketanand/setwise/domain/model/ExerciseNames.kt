@@ -249,6 +249,9 @@ fun Exercise.isVariantOf(typed: String): Boolean {
     return withoutEquipment(name.substringBefore(" (")) == withoutEquipment(typed) && isDoneWith(gear) && fitsAttachment
 }
 
+/** The brackets say more than what it's done with: "(Single Leg)", not "(Barbell)". */
+val Exercise.isSpecialForm: Boolean get() = withoutEquipment(name.substringAfter(" (", "")).isNotEmpty()
+
 /** One word, or only equipment, could mean any exercise that has it ("curl", "barbell row"). */
 fun isOneWord(typed: String): Boolean = withoutEquipment(typed).size <= 1
 
