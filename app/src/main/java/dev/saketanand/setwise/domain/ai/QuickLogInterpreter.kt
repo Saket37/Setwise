@@ -161,17 +161,15 @@ class QuickLogInterpreter(
             val open = session.exercises.firstOrNull { it.id == openId }
                 ?: session.exercises.firstOrNull { exercise -> exercise.sets.any { !it.isCompleted } }
                 ?: return null
-            return QuickLogTarget(open.exercise, open.id, matchedFrom = null)
+            val id = if (open.exercise.type == ExerciseType.CARDIO) session.cardFor(open.exercise) else open.id
+            return QuickLogTarget(open.exercise, id, matchedFrom = null)
         }
         // Today's workout, then what they've done, then the library; the model only judges the whole
         // library (one call at most). Words speech-to-text misheard ("squad") are put right against
         // exercise names first.
         val heard = ExerciseNames.soundAlikeFixed(phrase, library).ifEmpty { phrase }
         val exercise = assistant.findMatch(heard, listOf(session.exercises.map { it.exercise }, recent), library) ?: return null
-        // In today's workout (however it was found): its open card, not a second one.
-        val items = session.exercises.filter { it.exercise.id == exercise.id }
-        val item = items.firstOrNull { item -> item.sets.any { !it.isCompleted } } ?: items.firstOrNull()
-        return QuickLogTarget(exercise, item?.id, matchedFrom = phrase)
+        return QuickLogTarget(exercise, session.cardFor(exercise), matchedFrom = phrase)
     }
 
     private suspend fun modelSets(text: String, exercise: Exercise, parsed: List<SetFact>): List<SetFact>? {
@@ -269,6 +267,16 @@ private fun QuickLogParse.numbersAlone(exercise: Exercise): List<SetFact>? {
     val onlyNumbers = sets.isEmpty() && bare.isNotEmpty() && leftover.all { it.toIntOrNull() != null } && bare.all { it in 1..MAX_BARE }
     if (exercise.type != ExerciseType.BODYWEIGHT || !onlyNumbers) return null
     return bare.map { if (exercise.isTimed) SetFact(null, null, it) else SetFact(null, it, null) }
+}
+
+/**
+ * [exercise]'s card in today's workout, one with sets left before any other. Null if there's none. A
+ * cardio card holds one entry, so one that has it isn't used again: a cool-down gets its own.
+ */
+private fun WorkoutSession.cardFor(exercise: Exercise): Long? {
+    val cards = exercises.filter { it.exercise.id == exercise.id }
+    val open = cards.firstOrNull { card -> card.sets.any { !it.isCompleted } }
+    return (open ?: cards.firstOrNull().takeIf { exercise.type != ExerciseType.CARDIO })?.id
 }
 
 private fun SetFact.values() = listOfNotNull(weightKg, reps?.toDouble(), seconds?.toDouble())
