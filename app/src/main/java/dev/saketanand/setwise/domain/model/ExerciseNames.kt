@@ -276,13 +276,17 @@ private fun withoutEquipment(name: String) = ExerciseNames.words(name).filter { 
 
 /**
  * What's typed it's done with is in its name or is its equipment: "(Machine)" isn't the bodyweight
- * Crunch, and "(Cable - Bar)" isn't the barbell one. An attachment alone fits anything whose name
- * doesn't say what it's done with, and a "bar" may be a barbell.
+ * Crunch, "(Cable - Bar)" isn't the barbell one, and "smith machine" isn't any machine. The name
+ * goes before the equipment: Preacher Curl (Barbell)'s is an EZ bar, but that one has its own name.
+ * An attachment alone fits anything whose name doesn't say what it's done with, and a "bar" may be
+ * a barbell.
  */
 private fun Exercise.isDoneWith(gear: Collection<String>): Boolean {
     val nameWords = ExerciseNames.words(name)
-    val own = nameWords + ExerciseNames.words(equipment)
-    val (attachments, kinds) = gear.partition { it in ATTACHMENT_WORDS }
+    val nameSaysIt = nameWords.any { it in EQUIPMENT_WORDS && it !in ATTACHMENT_WORDS }
+    val own = if (nameSaysIt) nameWords else nameWords + ExerciseNames.words(equipment)
+    val (attachments, named) = gear.partition { it in ATTACHMENT_WORDS }
+    val kinds = named.filter { it != "machine" }.ifEmpty { named }
     return when {
         kinds.isNotEmpty() -> kinds.any { it in own }
         attachments.isEmpty() || nameWords.none { it in EQUIPMENT_WORDS } -> true

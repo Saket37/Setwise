@@ -124,14 +124,11 @@ class QuickLogInterpreter(
                 ?: return null
             return QuickLogTarget(open.exercise, open.id, matchedFrom = null)
         }
-        // Clear matches in today's workout, then in what they've done; the model only judges the
-        // whole library (one call at most). Words speech-to-text misheard ("squad") are put right
-        // against exercise names first.
+        // Today's workout, then what they've done, then the library; the model only judges the whole
+        // library (one call at most). Words speech-to-text misheard ("squad") are put right against
+        // exercise names first.
         val heard = ExerciseNames.soundAlikeFixed(phrase, library).ifEmpty { phrase }
-        val exercise = assistant.clearMatch(heard, session.exercises.map { it.exercise })
-            ?: assistant.clearMatch(heard, recent)
-            ?: assistant.findMatch(heard, library)
-            ?: return null
+        val exercise = assistant.findMatch(heard, listOf(session.exercises.map { it.exercise }, recent), library) ?: return null
         // In today's workout (however it was found): its open card, not a second one.
         val items = session.exercises.filter { it.exercise.id == exercise.id }
         val item = items.firstOrNull { item -> item.sets.any { !it.isCompleted } } ?: items.firstOrNull()

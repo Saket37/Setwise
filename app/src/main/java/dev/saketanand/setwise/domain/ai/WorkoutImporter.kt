@@ -84,7 +84,7 @@ class WorkoutImporter(
         // Only among those logged the same way: the time and distance of a walk would be lost on a lunge.
         fun List<Exercise>.fitting() = filter { it.canHold(sets) }
         val heard = ExerciseNames.soundAlikeFixed(name, library).ifEmpty { name }
-        return exercises.clearMatch(heard, done.fitting()) ?: exercises.findMatch(heard, library.fitting())
+        return exercises.findMatch(heard, listOf(done.fitting()), library.fitting())
     }
 
     private fun Exercise.canHold(sets: List<SharedSet>): Boolean {

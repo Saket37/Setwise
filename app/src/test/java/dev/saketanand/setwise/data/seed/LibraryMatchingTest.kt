@@ -186,6 +186,11 @@ class LibraryMatchingTest {
             "Bent Over Row (Bar)" to "Bent-over Row (Barbell)",
             "Upright Row (Cable - Straight Bar)" to "Upright Row (Cable)",
             "Bicep Curl (Cable - Bar)" to "Bicep Curl (Cable - Straight Bar)",
+            // A Smith machine isn't any machine, and the name goes before the equipment.
+            "Seated Calf Raise (Smith Machine)" to null,
+            "Chest Press (Smith Machine)" to null,
+            "Hip Thrust (Smith Machine)" to "Hip Thrust (Smith Machine)",
+            "EZ Preacher Curl" to "Preacher Curl (EZ Bar)", // the barbell one's equipment is an EZ bar too
         )
         val found = expected.keys.associateWith { name -> assistant.findMatch(ExerciseNames.soundAlikeFixed(name, library), library)?.name }
         assertEquals(expected, found)
@@ -200,6 +205,42 @@ class LibraryMatchingTest {
         assertEquals("Preacher Curl (Dumbbell)", matched("dumbbell preacher curl 3x10 at 12"))
         assertEquals("Triceps Pushdown (Cable - Rope)", matched("rope pushdown 3x12 at 25"))
         assertEquals("Bicep Curl (Barbell)", matched("barbell curl 3x10 at 30"))
+
+        // The one that was said, not the similar one they've done.
+        val incline = listOf(library.first { it.name == "Incline Bench Press (Barbell)" })
+        val said = interpreter.interpret("barbell bench press 3x8 at 60", empty, null, incline, library) as QuickLogResult.Sets
+        assertEquals("Bench Press (Barbell)", said.target.exercise.name)
+    }
+
+    @Test
+    fun `a full name is that exercise, whatever they've done`() = runTest {
+        val wrong = library.flatMap { exercise ->
+            ExerciseNames.candidates(exercise.name, library - exercise, max = 8).mapNotNull { (similar, _) ->
+                val found = assistant.findMatch(exercise.name, listOf(emptyList(), listOf(similar)), library)
+                // Not by id: the library has the kettlebell goblet squat twice (#251).
+                if (found != null && ExerciseNames.sameName(found.name, exercise.name)) null else "${exercise.name}, having done ${similar.name} → ${found?.name}"
+            }
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    @Test
+    fun `a name that could mean several is the one they've done`() = runTest {
+        fun exercise(name: String) = library.first { it.name == name }
+        suspend fun matched(typed: String, today: List<String>, earlier: List<String> = emptyList()) =
+            assistant.findMatch(typed, listOf(today.map(::exercise), earlier.map(::exercise)), library)?.name
+
+        assertEquals("Leg Press", matched("press", today = listOf("Leg Press")))
+        assertEquals("Leg Press", matched("press", today = emptyList(), earlier = listOf("Leg Press")))
+        assertEquals("Leg Press", matched("press", today = listOf("Leg Press"), earlier = listOf("Shoulder Press (Machine)")))
+        assertEquals("Chest Fly (Cable)", matched("chest fly", today = emptyList(), earlier = listOf("Chest Fly (Cable)")))
+        // But a short name that has a usual exercise isn't another one that merely has its words.
+        assertEquals("Chest Fly (Dumbbell)", matched("chest fly", today = emptyList(), earlier = listOf("Incline Chest Fly (Cable)")))
+        // Nor is the barbell one the EZ bar's.
+        assertEquals("Preacher Curl (EZ Bar)", matched("ez preacher curl", today = listOf("Preacher Curl (Barbell)")))
+        // Someone's own exercise with the library's name: theirs.
+        val own = exercise("Pull-up").copy(id = 9_000, name = "Pull up")
+        assertEquals(9_000L, assistant.findMatch("pull up", listOf(listOf(own)), library + own)?.id)
     }
 
     @Test

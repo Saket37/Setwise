@@ -115,6 +115,19 @@ class WorkoutImporterTest {
     }
 
     @Test
+    fun `a name in another order is that exercise, not a similar one they've done`() = runTest {
+        val bench = exercise(3, "Bench Press (Barbell)", "Chest")
+        val incline = exercise(4, "Incline Bench Press (Barbell)", "Chest")
+        suspend fun match(name: String): Exercise? {
+            val shared = SharedWorkout("W", LocalDateTime.of(2026, 9, 30, 20, 1), listOf(SharedExercise(name, listOf(SharedSet(weightKg = 60.0, reps = 8)))))
+            return importer.plan(listOf(shared), listOf(bench, incline), done = listOf(incline), zone).workouts.single().exercises.single().match
+        }
+
+        assertEquals(bench, match("Barbell Bench Press"))
+        assertEquals(incline, match("Barbell Incline Bench"))
+    }
+
+    @Test
     fun `a workout imported before is skipped`() = runTest {
         workouts.existingStart = LocalDateTime.of(2026, 9, 30, 20, 1).atZone(zone).toInstant()
 
