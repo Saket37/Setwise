@@ -73,9 +73,9 @@ class ActiveWorkoutViewModelTest {
     private val speech = FakeSpeechInput(availability = ModelAvailability.Unavailable)
     private val settings = FakeUserSettingsRepository()
 
-    private fun TestScope.viewModel(editingFinished: Boolean = false) =
+    private fun TestScope.viewModel(editingFinished: Boolean = false, savedState: SavedStateHandle = SavedStateHandle()) =
         ActiveWorkoutViewModel(
-            WORKOUT_ID, repository, FixedDateProvider, SavedStateHandle(),
+            WORKOUT_ID, repository, FixedDateProvider, savedState,
             writeScope = backgroundScope,
             restTimer = restTimer,
             restNotifications = { notificationRefreshes++ },
@@ -311,6 +311,63 @@ class ActiveWorkoutViewModelTest {
         assertEquals(listOf(WORKOUT_ID), repository.edited.map { it.first })
         assertEquals(repository.session.value!!.exercises.map { it.exercise.id }.toSet(), repository.edited.single().second.toSet())
         assertTrue(repository.finished.isEmpty()) // not "finished" again
+    }
+
+    @Test
+    fun `leaving the app while editing works out what follows from the edits, once`() = runTest(dispatcher) {
+        val finished = session(bench(sets = listOf(set(1, 60.0, 8, done = true), set(2, 60.0, 8, done = true))), press())
+            .copy(endedAt = Instant.parse("2026-10-03T19:00:00Z"))
+        repository.session.value = finished
+        val vm = viewModel(editingFinished = true)
+
+        vm.onAction(ActiveWorkoutAction.OnLeftScreen) // nothing changed yet
+        assertEquals(emptyList<Collection<Long>>(), repository.rechecked)
+
+        repository.session.value = finished.copy(exercises = listOf(bench(sets = listOf(set(1, 60.0, 8, done = true), set(2, 60.0, 8)))))
+        vm.onAction(ActiveWorkoutAction.OnLeftScreen)
+        vm.onAction(ActiveWorkoutAction.OnLeftScreen)
+        // With what it had before the press was removed: later records may depend on it.
+        assertEquals(listOf(listOf(10L, 11L)), repository.rechecked.map { it.toList() })
+
+        // A record being marked, or an open set going, changes nothing that was logged; another weight does.
+        repository.session.value = finished.copy(exercises = listOf(bench(sets = listOf(set(1, 60.0, 8, done = true).copy(isPr = true)))))
+        vm.onAction(ActiveWorkoutAction.OnLeftScreen)
+        assertEquals(1, repository.rechecked.size)
+        repository.session.value = finished.copy(exercises = listOf(bench(sets = listOf(set(1, 62.5, 8, done = true)))))
+        vm.onAction(ActiveWorkoutAction.OnLeftScreen)
+        assertEquals(2, repository.rechecked.size)
+        assertTrue("nothing is saved as finished", repository.edited.isEmpty())
+    }
+
+    @Test
+    fun `a running workout, and one just saved, are left alone`() = runTest(dispatcher) {
+        val done = session(bench(sets = listOf(set(1, 60.0, 8, done = true))))
+        repository.session.value = done
+        val running = viewModel()
+        repository.session.value = session(bench(sets = listOf(set(1, 65.0, 8, done = true))))
+        running.onAction(ActiveWorkoutAction.OnLeftScreen)
+
+        repository.session.value = done.copy(endedAt = Instant.parse("2026-10-03T19:00:00Z"))
+        val editing = viewModel(editingFinished = true)
+        repository.session.value = repository.session.value!!.copy(exercises = listOf(bench(sets = listOf(set(1, 65.0, 8, done = true)))))
+        editing.onAction(ActiveWorkoutAction.OnFinishClick)
+        editing.onAction(ActiveWorkoutAction.OnLeftScreen) // on the way to the summary
+
+        assertTrue(repository.rechecked.isEmpty())
+        assertEquals(1, repository.edited.size)
+    }
+
+    @Test
+    fun `after the app was closed while editing, Save still counts the exercises removed before`() = runTest(dispatcher) {
+        val finished = session(bench(sets = listOf(set(1, 60.0, 8, done = true))), press()).copy(endedAt = Instant.parse("2026-10-03T19:00:00Z"))
+        repository.session.value = finished
+        val savedState = SavedStateHandle()
+        viewModel(editingFinished = true, savedState)
+        repository.session.value = finished.copy(exercises = finished.exercises.take(1))
+
+        viewModel(editingFinished = true, SavedStateHandle(savedState.keys().associateWith { savedState[it] })).onAction(ActiveWorkoutAction.OnFinishClick)
+
+        assertEquals(listOf(10L, 11L), repository.edited.single().second.toList())
     }
 
     @Test
@@ -708,8 +765,9 @@ class ActiveWorkoutViewModelTest {
 
     private class FakeWorkoutRepository : StubWorkoutRepository() {
         val edited = mutableListOf<Pair<Long, Collection<Long>>>()
-        override suspend fun finishEditing(workoutId: Long, exerciseIds: Collection<Long>): Boolean {
-            edited += workoutId to exerciseIds
+        val rechecked = mutableListOf<Collection<Long>>()
+        override suspend fun finishEditing(workoutId: Long, exerciseIds: Collection<Long>, keepOpenSets: Boolean): Boolean {
+            if (keepOpenSets) rechecked += exerciseIds else edited += workoutId to exerciseIds
             return true
         }
         val deletedFinished = mutableListOf<Pair<Long, Collection<Long>>>()

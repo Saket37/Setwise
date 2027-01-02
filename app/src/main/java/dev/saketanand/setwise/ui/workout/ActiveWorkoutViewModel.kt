@@ -97,7 +97,10 @@ class ActiveWorkoutViewModel(
     /** Latest data from the database, for actions that need the stored values. */
     private var session: WorkoutSession? = null
     private var isClosing = false
-    private var exerciseIdsAtStart: List<Long>? = null
+    private var exerciseIdsAtStart: List<Long>? = savedStateHandle.get<LongArray>(KEY_EXERCISES_AT_START)?.toList()
+
+    /** Editing: what the workout's records and calories were last worked out from. */
+    private var checkedSets: List<Any>? = null
 
     private val eventChannel = Channel<ActiveWorkoutEvent>(Channel.BUFFERED)
     val events: Flow<ActiveWorkoutEvent> = eventChannel.receiveAsFlow()
@@ -109,8 +112,7 @@ class ActiveWorkoutViewModel(
             this.session = session
             // Deleted (discarded), or finished while it was running here: nothing to edit.
             if (session == null || (session.endedAt != null && !isEditingFinished)) close()
-            // What it had when editing began: records of later workouts may depend on those.
-            if (session != null && exerciseIdsAtStart == null) exerciseIdsAtStart = session.exercises.map { it.exercise.id }
+            if (session != null && isEditingFinished) rememberStart(session)
         },
         expandedChoice,
         overlays,
@@ -178,6 +180,7 @@ class ActiveWorkoutViewModel(
         when (action) {
             ActiveWorkoutAction.OnFinishClick -> requestFinish()
             ActiveWorkoutAction.OnConfirmFinish -> finish()
+            ActiveWorkoutAction.OnLeftScreen -> recheckEdits()
 
             ActiveWorkoutAction.OnStartTimeClick -> overlays.update { it.copy(isStartTimePickerVisible = true) }
             ActiveWorkoutAction.OnStartTimePickerDismiss -> overlays.update { it.copy(isStartTimePickerVisible = false) }
@@ -384,6 +387,31 @@ class ActiveWorkoutViewModel(
         }
     }
 
+    /** What it had when editing began: records of later workouts may depend on those. Kept if the app is closed meanwhile. */
+    private fun rememberStart(session: WorkoutSession) {
+        if (checkedSets == null) checkedSets = session.doneSets()
+        if (exerciseIdsAtStart != null) return
+        val ids = session.exercises.map { it.exercise.id }
+        exerciseIdsAtStart = ids
+        savedStateHandle[KEY_EXERCISES_AT_START] = ids.toLongArray()
+    }
+
+    /**
+     * The app was left in the middle of editing, and may be closed there. The edits are saved
+     * already; the records and calories that follow from them are worked out now (#217).
+     */
+    private fun recheckEdits() {
+        if (!isEditingFinished || isClosing) return
+        write {
+            val done = workoutRepository.observeSession(workoutId).first()?.doneSets() ?: return@write
+            if (done != checkedSets && workoutRepository.finishEditing(workoutId, exerciseIdsAtStart.orEmpty(), keepOpenSets = true)) checkedSets = done
+        }
+    }
+
+    private fun WorkoutSession.doneSets(): List<Any> = exercises.map { item ->
+        item.exercise.id to item.sets.filter { it.isCompleted }.map { it.copy(isPr = false) }
+    }
+
     private fun discard() {
         showDialog(null)
         if (isEditingFinished) return deleteEdited()
@@ -581,6 +609,7 @@ class ActiveWorkoutViewModel(
     private companion object {
         const val TAG = "ActiveWorkoutViewModel"
         const val KEY_EXPANDED = "expanded_exercise"
+        const val KEY_EXERCISES_AT_START = "exercises_at_start"
         const val ALL_COLLAPSED = -1L
 
         /** Listening stops on its own after this long. */

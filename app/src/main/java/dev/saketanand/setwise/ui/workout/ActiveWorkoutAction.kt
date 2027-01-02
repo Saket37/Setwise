@@ -9,6 +9,9 @@ sealed interface ActiveWorkoutAction {
     // Header
 
     data object OnFinishClick : ActiveWorkoutAction
+
+    /** Another screen or app is in front, or the phone is locked. */
+    data object OnLeftScreen : ActiveWorkoutAction
     data object OnStartTimeClick : ActiveWorkoutAction
     data class OnStartTimeChange(val time: LocalTime) : ActiveWorkoutAction
     data object OnStartTimePickerDismiss : ActiveWorkoutAction
