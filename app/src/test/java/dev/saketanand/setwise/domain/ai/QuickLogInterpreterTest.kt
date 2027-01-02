@@ -148,6 +148,26 @@ class QuickLogInterpreterTest {
     }
 
     @Test
+    fun `cardio goes to a card that has no entry yet`() = runTest {
+        suspend fun target(line: String, vararg treadmills: Pair<Long, Boolean>): QuickLogTarget {
+            val items = treadmills.sortedBy { it.first }.map { (id, isLogged) ->
+                item(id, treadmill).let { item -> item.copy(sets = item.sets.map { it.copy(isCompleted = isLogged) }) }
+            }
+            val withTreadmills = session.copy(exercises = listOf(item(11, bench)) + items)
+            return (interpreter.interpret(line, withTreadmills, treadmills.first().first, recent, library) as QuickLogResult.Cardio).target
+        }
+        assertEquals(QuickLogTarget(treadmill, 14, "treadmill"), target("treadmill 20 min", 14L to false))
+        assertEquals(QuickLogTarget(treadmill, null, "treadmill"), target("treadmill 20 min", 14L to true))
+        assertEquals(QuickLogTarget(treadmill, 15, "treadmill"), target("treadmill 20 min", 14L to true, 15L to false))
+        // Without a name, with a logged one open.
+        assertEquals(QuickLogTarget(treadmill, 14, null), target("20 min", 14L to false))
+        assertEquals(QuickLogTarget(treadmill, null, null), target("20 min", 14L to true))
+        assertEquals(QuickLogTarget(treadmill, 15, null), target("20 min", 14L to true, 15L to false))
+        // Two without an entry: the open one, not the first.
+        assertEquals(QuickLogTarget(treadmill, 15, null), target("20 min", 15L to false, 14L to false))
+    }
+
+    @Test
     fun `a time is a hold's seconds, and nothing for a lift`() = runTest {
         assertEquals(listOf(SetFact(null, null, 120)), (read("plank 2 min") as QuickLogResult.Sets).sets)
         assertEquals("plank 2 min", (read("bench 3x8 at 60, plank 2 min") as QuickLogResult.Sets).next)

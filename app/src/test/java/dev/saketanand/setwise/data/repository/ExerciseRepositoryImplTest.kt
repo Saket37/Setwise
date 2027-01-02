@@ -104,6 +104,7 @@ class ExerciseRepositoryImplTest {
         override suspend fun countTemplates(id: Long): Int = error("unused")
         override suspend fun removeFromTemplates(id: Long) = error("unused")
         override suspend fun deleteCustom(id: Long): Int = error("unused")
+        override suspend fun deleteBuiltIn(id: Long): Int = error("unused")
         override suspend fun moveWorkouts(from: Long, into: Long) = error("unused")
         override suspend fun dropFromTemplatesWith(from: Long, into: Long) = error("unused")
         override suspend fun moveTemplates(from: Long, into: Long) = error("unused")

@@ -197,4 +197,21 @@ interface ExerciseDao {
         moveWorkouts(from, into)
         check(deleteCustom(from) == 1) { "Exercise $from isn't custom" } // rolls back the moves
     }
+
+    /**
+     * Two built-in exercises that are the same one: [from] goes into [into], like in [merge].
+     * Returns 1 if both were there, and neither is one the user made.
+     */
+    @Transaction
+    suspend fun mergeBuiltIn(from: String, into: String): Int {
+        val old = getByName(from)?.takeUnless { it.isCustom } ?: return 0
+        val kept = getByName(into)?.takeUnless { it.isCustom } ?: return 0
+        dropFromTemplatesWith(old.id, kept.id)
+        moveTemplates(old.id, kept.id)
+        moveWorkouts(old.id, kept.id)
+        return deleteBuiltIn(old.id)
+    }
+
+    @Query("DELETE FROM exercises WHERE id = :id AND isCustom = 0")
+    suspend fun deleteBuiltIn(id: Long): Int
 }
