@@ -79,6 +79,7 @@ internal fun HealthNotAllowedDialog(feature: HealthFeature, onAction: (SettingsA
                     when (feature) {
                         HealthFeature.SaveWorkouts -> R.string.health_not_allowed_save_workouts
                         HealthFeature.HeartRate -> R.string.health_not_allowed_heart_rate
+                        HealthFeature.BodyWeight -> R.string.health_not_allowed_body_weight
                     },
                 ),
             )
@@ -141,10 +142,12 @@ private const val INSTALL_URL = "market://details?id=com.google.android.apps.hea
 private fun HealthFeature.label(): Int = when (this) {
     HealthFeature.SaveWorkouts -> R.string.health_save_workouts
     HealthFeature.HeartRate -> R.string.health_heart_rate
+    HealthFeature.BodyWeight -> R.string.health_body_weight
 }
 
 @StringRes
 private fun HealthFeature.detail(): Int = when (this) {
     HealthFeature.SaveWorkouts -> R.string.health_save_workouts_detail
     HealthFeature.HeartRate -> R.string.health_heart_rate_detail
+    HealthFeature.BodyWeight -> R.string.health_body_weight_detail
 }

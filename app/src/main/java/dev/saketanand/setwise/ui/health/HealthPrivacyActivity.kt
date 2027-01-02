@@ -50,6 +50,7 @@ fun HealthPrivacyScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             )
             Section(R.string.health_privacy_writes_title, R.string.health_privacy_writes)
             Section(R.string.health_privacy_heart_rate_title, R.string.health_privacy_heart_rate)
+            Section(R.string.health_privacy_weight_title, R.string.health_privacy_weight)
             Section(R.string.health_privacy_stays_title, R.string.health_privacy_stays)
             Section(R.string.health_privacy_stop_title, R.string.health_privacy_stop)
         }

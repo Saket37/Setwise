@@ -10,6 +10,9 @@ enum class HealthFeature {
 
     /** A watch's heart rate during a workout gives its calories. */
     HeartRate,
+
+    /** A newer body weight (a smart scale) becomes the profile's. */
+    BodyWeight,
 }
 
 enum class HealthAvailability {
@@ -38,9 +41,14 @@ interface HealthStore {
 
     /** Readings between the two times, a list for each app or device that recorded them. */
     suspend fun heartRate(from: Instant, to: Instant): List<List<HeartRateReading>>
+
+    /** The newest body weight measured after [since]. */
+    suspend fun latestBodyWeight(since: Instant): BodyWeightReading?
 }
 
 /** @param version higher than the last time this record was saved, or Health Connect ignores it. */
 data class WorkoutToSave(val recordId: String, val version: Long, val session: WorkoutSession)
 
 data class HeartRateReading(val at: Instant, val bpm: Int)
+
+data class BodyWeightReading(val at: Instant, val kg: Double)

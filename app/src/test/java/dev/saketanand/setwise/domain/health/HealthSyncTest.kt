@@ -1,5 +1,6 @@
 package dev.saketanand.setwise.domain.health
 
+import dev.saketanand.setwise.domain.model.BodyMeasurement
 import dev.saketanand.setwise.domain.model.CalorieEstimate
 import dev.saketanand.setwise.domain.model.Exercise
 import dev.saketanand.setwise.domain.model.ExerciseType
@@ -16,6 +17,7 @@ import dev.saketanand.setwise.testing.FakeHealthStore
 import dev.saketanand.setwise.testing.FakeUserSettingsRepository
 import dev.saketanand.setwise.testing.StubWorkoutRepository
 import dev.saketanand.setwise.util.DateProvider
+import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -44,7 +46,7 @@ class HealthSyncTest {
     private val store = FakeHealthStore()
     private val preferences = FakeHealthPreferences(HealthSettings(on = HealthFeature.entries.toSet(), savingSince = today))
     private val workouts = Workouts()
-    private val settings = FakeUserSettingsRepository(UserSettings(bodyWeightKg = 70.0, birthYear = 1996, sex = Sex.Male))
+    private val settings = FakeUserSettingsRepository(UserSettings(bodyWeightKg = 70.0, birthYear = 1996, sex = Sex.Male), now = { clock.now })
     private val body = FakeBodyRepository()
     private val sync = HealthSync(store, preferences, workouts, settings, body, clock)
 
@@ -211,6 +213,21 @@ class HealthSyncTest {
         }
 
         assertEquals(listOf("Moved"), savedNames)
+    }
+
+    @Test
+    fun `a restore still counts when its workouts can't be matched, the phone's storage being full`() = test {
+        start()
+        workouts.put(session(1, "Logged before restoring"))
+        val lastYear = session(1, "Last year's", startedAt = noon.minusSeconds(365L * 86_400))
+
+        preferences.failure = IOException("No space left on device")
+        sync.whileHistoryIsReplaced { workouts.sessions.value = listOf(lastYear) }
+        assertEquals(listOf(lastYear), workouts.sessions.value)
+
+        preferences.failure = null
+        workouts.put(session(2, "Pull")) // saving goes on
+        assertTrue("Pull" in savedNames)
     }
 
     @Test
@@ -395,6 +412,82 @@ class HealthSyncTest {
 
         assertEquals("formula", workouts.source(1))
         assertEquals(1, store.workouts.size)
+    }
+
+    // Body weight
+
+    @Test
+    fun `a new body weight becomes the profile's, one typed in later stays`() = test {
+        store.bodyWeight = BodyWeightReading(noon, 71.34)
+        start()
+        assertEquals(71.3, settings.settings.value.bodyWeightKg)
+
+        settings.setBodyWeightKg(69.0)
+        sync.refresh()
+        assertEquals(69.0, settings.settings.value.bodyWeightKg)
+
+        // Measured before it was typed in, and only now sent by the scale's app.
+        store.bodyWeight = BodyWeightReading(noon.plusSeconds(60), 70.5)
+        sync.refresh()
+        assertEquals(69.0, settings.settings.value.bodyWeightKg)
+
+        store.bodyWeight = BodyWeightReading(clock.now.plusSeconds(60), 70.1)
+        sync.refresh()
+        assertEquals(70.1, settings.settings.value.bodyWeightKg)
+        assertEquals(clock.now.plusSeconds(60), settings.settings.value.bodyWeightAt) // the scale's time, not now
+    }
+
+    @Test
+    fun `the scale's weight comes back once a wrong one is deleted, or a backup without any is restored`() = test {
+        store.bodyWeight = BodyWeightReading(noon, 74.0)
+        start()
+        assertEquals(74.0, settings.settings.value.bodyWeightKg)
+
+        settings.setBodyWeightKg(90.0, Instant.EPOCH) // what deleting a body check leaves
+        sync.refresh()
+        assertEquals(74.0, settings.settings.value.bodyWeightKg)
+
+        settings.restore(UserSettings())
+        sync.refresh()
+        assertEquals(74.0, settings.settings.value.bodyWeightKg)
+    }
+
+    @Test
+    fun `turning it on doesn't replace, or bring back, a body weight changed in the app later`() = test {
+        preferences.setOn(HealthFeature.BodyWeight, false)
+        start()
+        store.bodyWeight = BodyWeightReading(noon.minusSeconds(21 * 86_400), 74.0)
+
+        settings.setBodyWeightKg(72.0)
+        preferences.setOn(HealthFeature.BodyWeight, true)
+        assertEquals(72.0, settings.settings.value.bodyWeightKg)
+
+        settings.setBodyWeightKg(null)
+        sync.refresh()
+        assertNull(settings.settings.value.bodyWeightKg)
+    }
+
+    @Test
+    fun `an impossible or very old body weight isn't taken`() = test {
+        store.bodyWeight = BodyWeightReading(noon, 3.0)
+        start()
+        assertEquals(70.0, settings.settings.value.bodyWeightKg)
+
+        store.bodyWeight = BodyWeightReading(noon.minusSeconds(40 * 86_400), 90.0)
+        sync.refresh()
+        assertEquals(70.0, settings.settings.value.bodyWeightKg)
+    }
+
+    @Test
+    fun `a body check entered on a later day counts for more`() = test {
+        body.add(BodyMeasurement(id = 1, measuredOn = LocalDate.of(2026, 10, 3), weightKg = 70.0))
+        store.bodyWeight = BodyWeightReading(noon.minusSeconds(86_400), 74.0)
+        start()
+        assertEquals(70.0, settings.settings.value.bodyWeightKg)
+
+        store.bodyWeight = BodyWeightReading(noon.plusSeconds(1), 69.5)
+        sync.refresh()
+        assertEquals(69.5, settings.settings.value.bodyWeightKg)
     }
 
     private fun session(id: Long, name: String, startedAt: Instant = noon) = WorkoutSession(

@@ -66,6 +66,7 @@ class HealthSync(
     suspend fun run() = coroutineScope {
         launch { keepWorkoutsSaved() }
         launch { keepCaloriesFromHeartRate() }
+        launch { keepBodyWeight() }
     }
 
     private suspend fun keepWorkoutsSaved() = whileOn(HealthFeature.SaveWorkouts) { workoutRepository.observeFinishedStamps() }
@@ -117,6 +118,16 @@ class HealthSync(
         )
     }
 
+    private suspend fun keepBodyWeight() = whileOn(HealthFeature.BodyWeight) { MutableStateFlow(Unit) }
+        .eachPass("Body weight") {
+            val newest = store.latestBodyWeight(since = dateProvider.now() - READABLE_HISTORY) ?: return@eachPass
+            // One taken over already, or typed in or checked in the app later, counts for more.
+            val typedLater = userSettings.settings.first().bodyWeightAt?.isBefore(newest.at) == false
+            val day = newest.at.atZone(dateProvider.zone).toLocalDate()
+            val checkedLater = bodyRepository.observeMeasurements().first().any { check -> check.weightKg != null && check.measuredOn > day }
+            if (!typedLater && !checkedLater) userSettings.setBodyWeightKg((newest.kg * TENTHS).roundToInt() / TENTHS, newest.at)
+        }
+
     /** [source], again on each [refresh], while [feature] is turned on. */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun <T> whileOn(feature: HealthFeature, source: () -> Flow<T>): Flow<Pair<HealthFeature, T>> =
@@ -140,8 +151,12 @@ class HealthSync(
         /** It can also send them in parts: what the first gave is worked out again until then. */
         val SETTLED_AFTER: Duration = Duration.ofDays(1)
 
+        /** Apps may read only what was recorded in the 30 days before they were allowed to. */
+        val READABLE_HISTORY: Duration = Duration.ofDays(30)
+
         /** The heart rate's calories may be this much of the formula's, which only knows sets and times. */
         val PLAUSIBLE = 0.5..3.0
+        const val TENTHS = 10.0
         const val MINUTES_PER_HOUR = 60.0
         const val MINUTES_PER_DAY = 1440
     }
