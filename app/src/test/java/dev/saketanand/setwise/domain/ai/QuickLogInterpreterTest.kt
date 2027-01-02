@@ -153,6 +153,13 @@ class QuickLogInterpreterTest {
         assertEquals("plank 2 min", (read("bench 3x8 at 60, plank 2 min") as QuickLogResult.Sets).next)
         assertEquals(QuickLogResult.NotUnderstood(QuickLogResult.Reason.NothingToLog), read("bench 30 min"))
         assertEquals("10 min", (read("bench 3x8 at 60 in 10 min") as QuickLogResult.Sets).unread)
+        // With the plank open, a time alone is its hold. A cardio exercise's time isn't.
+        suspend fun openPlank(line: String) = interpreter.interpret(line, session, openWorkoutExerciseId = 13, recent, library)
+        assertEquals(listOf(SetFact(null, null, 120)), (openPlank("2 min") as QuickLogResult.Sets).sets)
+        assertEquals(listOf(SetFact(null, null, 120)) to "felt easy", (openPlank("2 min felt easy") as QuickLogResult.Sets).let { it.sets to it.unread })
+        assertEquals(QuickLogResult.NotUnderstood(QuickLogResult.Reason.NothingToLog), openPlank("30 min treadmill"))
+        assertEquals(QuickLogResult.NotUnderstood(QuickLogResult.Reason.NothingToLog), openPlank("30 min treadmill 6% incline"))
+        assertEquals(QuickLogResult.NotUnderstood(QuickLogResult.Reason.NothingToLog), openPlank("30 min 6% incline"))
         // The model isn't asked: it could make them 30 reps.
         model.availability = ModelAvailability.Ready
         model.answer = { setsJson(0.0 to 30) }

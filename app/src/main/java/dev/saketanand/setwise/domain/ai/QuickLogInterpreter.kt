@@ -253,10 +253,12 @@ class QuickLogInterpreter(
     }
 }
 
-/** The minutes are this exercise's, not those of a cardio one named after them: "plank 3x45s 30 min treadmill". */
+/** The minutes are this exercise's, not those of a cardio one named after them: "plank 3x45s 30 min treadmill", or "30 min treadmill" with a plank open. */
 private fun QuickLogParse.timeIsItsOwn(library: List<Exercise>): Boolean {
     val cardioNames = library.filter { it.type == ExerciseType.CARDIO }.flatMap { ExerciseNames.words(it.name) }.toSet()
-    return (sets.isEmpty() && replaced.isEmpty()) || leftover.none { word -> ExerciseNames.words(word).any { it in cardioNames } }
+    val namesCardio = leftover.any { word -> ExerciseNames.words(word).any { it in cardioNames } }
+    val hasMoreThanTime = cardio?.copy(durationSec = null)?.isEmpty == false
+    return (!namesCardio && !hasMoreThanTime) || (exercisePhrase != null && sets.isEmpty() && replaced.isEmpty())
 }
 
 /** Bare numbers up to this are reps (or seconds of a hold). */

@@ -154,6 +154,7 @@ object QuickLogParser {
 
     /** [line] with its minutes as a hold's seconds: "3x2 min" → "3x120 s", "1 min 30 sec" and "1:30" → "90 s". */
     fun minutesAsSeconds(line: String): String = line.lowercase(Locale.ROOT)
+        .replace(DECIMAL_COMMA, "$1.$2")
         .replace(CLOCK) { "${it.groupValues[1].toInt() * SECONDS_PER_MINUTE + it.groupValues[2].toInt()} s" }
         .replace(MINUTES_SECONDS) { "${(it.groupValues[1].toDouble() * SECONDS_PER_MINUTE).toInt() + (it.groupValues[2].toIntOrNull() ?: 0)} s" }
 
@@ -255,7 +256,7 @@ object QuickLogParser {
             .replace('×', 'x')
             .replace("@", " at ")
             // 37,5 → 37.5; but "5,5,5" is a list of reps, not a decimal.
-            .replace(Regex("(?<![\\d,])(\\d+),(\\d{1,2})(?![\\d,])"), "$1.$2")
+            .replace(DECIMAL_COMMA, "$1.$2")
             .replace(Regex("[,;:]|\\.(?!\\d)|(?<=\\s)[-–](?=\\s)"), " ")
             .replace(Regex("(\\d) (?:by|times) (?=\\d)"), "$1 x ") // "3 by 8", spoken
             // A lone "x12": 12 reps, not part of "a x b". Either the x is attached to its number
@@ -291,7 +292,8 @@ object QuickLogParser {
     private const val I = "(\\d+)"
     private val WORD = Regex("[^\\s,;:]+")
     private val WORDS = Regex("\\S+")
-    private val CLOCK = Regex("(?<![\\d:])(\\d{1,2}):([0-5]\\d)(?![\\d:])")
+    private val DECIMAL_COMMA = Regex("(?<![\\d,])(\\d+),(\\d{1,2})(?![\\d,])")
+    private val CLOCK = Regex("(?<![\\d:])(\\d{1,2}):([0-5]\\d)(?![\\d:])(?: ?min(?:ute)?s?\\b)?")
     private val MINUTES_SECONDS = Regex("(?<![\\d.])$N ?min(?:ute)?s?\\b(?: (?:and )?(\\d{1,2}) ?s(?:ec|econd)?s?\\b)?")
     private val SAME = r("(?:same as last(?: time)?|repeat last(?: time)?|same again)")
     private val LAST_SET = r("lastset")

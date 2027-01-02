@@ -102,7 +102,10 @@ class QuickLogParserTest {
             "plank 1 min, 45s" to "plank 60 s, 45s", // two holds
             "plank 2 minutes and 15 seconds" to "plank 135 s",
             "plank 1.5 min" to "plank 90 s",
+            "plank 1,5 min" to "plank 90 s",
+            "plank 3x1,5 min" to "plank 3x90 s",
             "plank 3x1:30" to "plank 3x90 s",
+            "plank 1:30 min" to "plank 90 s",
             "plank 45s" to "plank 45s",
             "plank 2 minor slips" to "plank 2 minor slips",
         )
