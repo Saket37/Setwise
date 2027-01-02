@@ -52,7 +52,7 @@ class ExerciseRepositoryImpl(
         val search = ExerciseSearch(query)
         // Outer map: Flow operator (each emission). Inner map: List (each row).
         return exerciseDao.observeExercises(muscleGroup)
-            .map { entities -> entities.filter { search.matches(it.name) }.map { it.toDomain() } }
+            .map { entities -> search.find(entities) { it.name }.map { it.toDomain() } }
     }
 
     override fun observeMuscleGroups(): Flow<List<String>> = exerciseDao.observeMuscleGroups()

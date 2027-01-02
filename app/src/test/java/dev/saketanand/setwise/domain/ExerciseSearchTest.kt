@@ -8,13 +8,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Against the real library (assets/exercises.json). */
+/** Against the real library (assets/exercises.json), by name as the app lists it. */
 class ExerciseSearchTest {
 
     private val library = Json { ignoreUnknownKeys = true }
-        .decodeFromString<ExerciseSeedFile>(File("src/main/assets/exercises.json").readText()).exercises.map { it.name }
+        .decodeFromString<ExerciseSeedFile>(File("src/main/assets/exercises.json").readText()).exercises.map { it.name }.sortedBy { it.lowercase() }
 
-    private fun found(query: String) = library.filter(ExerciseSearch(query)::matches)
+    private fun found(query: String) = ExerciseSearch(query).find(library) { it }
 
     @Test
     fun `hyphens, brackets, capitals and spaces don't matter`() {
@@ -35,6 +35,20 @@ class ExerciseSearchTest {
     }
 
     @Test
+    fun `the words together go first, the rest stays in order`() {
+        assertEquals("T-Bar Row", found("t-bar").first())
+        assertEquals("T-Bar Row", found("T-Bar Row").first())
+        assertEquals("Chin-up", found("chin-up").first()) // not the "chin" in Machine
+        assertTrue("V-Bar" in found("v-bar").first())
+        assertEquals("Hip Thrust (Barbell)", found("hip thrust").first())
+        // A letter or two aren't looked for inside words: no squat for the "t".
+        assertTrue(found("t-bar").none { "Squat" in it })
+        // All of them together, or none: as they were.
+        assertEquals(library.filter { "Curl" in it }, found("curl"))
+        assertEquals(found("dumbbell curl"), library.filter { it in found("dumbbell curl") })
+    }
+
+    @Test
     fun `gym shorthand and other words for the same thing`() {
         assertEquals(found("overhead press"), found("ohp"))
         assertEquals(found("romanian deadlift"), found("rdl"))
@@ -52,6 +66,8 @@ class ExerciseSearchTest {
         finds("db fly", "DB Fly")
         finds("romanian", "RDL")
         finds("rdl", "RDL")
+        finds("pull up", "Weighted Pullup")
+        finds("extension", "Hyperextension") // inside a longer word
     }
 
     @Test

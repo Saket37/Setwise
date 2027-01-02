@@ -45,9 +45,10 @@ class ExerciseRepositoryImplTest {
 
     @Test
     fun `the search is by words, the muscle group by the dao`() = runTest {
-        val dao = FakeExerciseDao(listOf(treadmill.copy(id = 1, name = "Pull-up"), treadmill.copy(id = 2, name = "Lat Pulldown"), treadmill))
+        val names = listOf("Lat Pulldown", "Pin-up Pull", "Pull-up", "Treadmill")
+        val dao = FakeExerciseDao(names.mapIndexed { i, name -> treadmill.copy(id = i + 1L, name = name) })
         ExerciseRepositoryImpl(dao).observeExercises("  pull up ", "Back").test {
-            assertEquals(listOf("Pull-up"), awaitItem().map { it.name })
+            assertEquals(listOf("Pull-up", "Pin-up Pull"), awaitItem().map { it.name })
             awaitComplete()
         }
         assertEquals("Back", dao.lastMuscleGroup)
