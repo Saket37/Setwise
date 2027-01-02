@@ -92,7 +92,9 @@ internal fun AskForHealthPermissions(events: Flow<SettingsEvent>, onAnswer: (Hea
     }
     ObserveAsEvents(events) { event ->
         when (event) {
-            is SettingsEvent.AskForHealthPermissions -> {
+            // Not while it's open (a switch tapped twice): the second request would be refused at once,
+            // and the answer to the first one lost.
+            is SettingsEvent.AskForHealthPermissions -> if (asked == null) {
                 asked = event.feature
                 ask.launch(event.permissions)
             }
