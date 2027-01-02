@@ -28,17 +28,27 @@ class BodyRepositoryImpl(
         // The newest weight is the profile's (calorie estimates use it), also if that isn't a check's:
         // one typed in Settings or from a scale, after the newest check. On the day of a check that's
         // added or edited now, the check counts.
-        val newest = observeMeasurements().first().firstOrNull { it.weightKg != null } ?: return
-        val endOfDay = newest.measuredOn.plusDays(1).atStartOfDay(dateProvider.zone).toInstant()
-        val measuredAt = if (newest.id == measurement.id) minOf(dateProvider.now(), endOfDay) else newest.measuredOn.atStartOfDay(dateProvider.zone).toInstant()
+        val newest = newestWithWeight() ?: return
+        val measuredAt = if (newest.id == measurement.id) minOf(dateProvider.now(), newest.endOfDay()) else newest.startOfDay()
         val profile = userSettings.settings.first()
         if (profile.bodyWeightKg == null || profile.bodyWeightAt?.isAfter(measuredAt) != true) userSettings.setBodyWeightKg(newest.weightKg, measuredAt)
     }
 
     override suspend fun delete(id: Long) {
-        val weight = observeMeasurements().first().firstOrNull { it.id == id }?.weightKg
+        val deleted = observeMeasurements().first().firstOrNull { it.id == id }
         bodyMeasurementDao.delete(id)
-        // Probably a mistake (a wrong date), so any other weight counts as newer from now on.
-        if (weight != null && weight == userSettings.settings.first().bodyWeightKg) userSettings.setBodyWeightKg(weight, Instant.EPOCH)
+        val profile = userSettings.settings.first()
+        val isProfiles = deleted?.weightKg != null && deleted.weightKg == profile.bodyWeightKg && profile.bodyWeightAt?.isAfter(deleted.endOfDay()) != true
+        if (!isProfiles) return
+        // Probably a mistake (a wrong date): the newest check that's left counts. Without one the
+        // weight stays, until there's any other.
+        val newest = newestWithWeight()
+        userSettings.setBodyWeightKg(newest?.weightKg ?: profile.bodyWeightKg, newest?.startOfDay() ?: Instant.EPOCH)
     }
+
+    private suspend fun newestWithWeight(): BodyMeasurement? = observeMeasurements().first().firstOrNull { it.weightKg != null }
+
+    private fun BodyMeasurement.startOfDay(): Instant = measuredOn.atStartOfDay(dateProvider.zone).toInstant()
+
+    private fun BodyMeasurement.endOfDay(): Instant = measuredOn.plusDays(1).atStartOfDay(dateProvider.zone).toInstant()
 }

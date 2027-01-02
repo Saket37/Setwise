@@ -92,6 +92,7 @@ class BodyRepositoryImplTest {
         body.add(BodyMeasurement(1, on(10), weightKg = 80.0))
         body.add(BodyMeasurement(2, on(28), weightKg = 90.0)) // an old report, left on today
         body.delete(2)
+        assertEquals(80.0, settings.settings.value.bodyWeightKg)
         body.add(BodyMeasurement(3, on(1), weightKg = 90.0)) // again, with its own date
         assertEquals(80.0, settings.settings.value.bodyWeightKg)
 
@@ -101,6 +102,26 @@ class BodyRepositoryImplTest {
         body.delete(1)
         body.add(BodyMeasurement(5, on(2), weightKg = 79.0))
         assertEquals(75.0, settings.settings.value.bodyWeightKg)
+    }
+
+    @Test
+    fun `deleting a check leaves a weight that only happens to be the same`() = runTest {
+        body.add(BodyMeasurement(1, on(1), weightKg = 80.0))
+        body.add(BodyMeasurement(2, on(10), weightKg = 85.0))
+        settings.setBodyWeightKg(80.0, measuredAt = Evening.now()) // typed in today
+
+        body.delete(1)
+
+        assertEquals(80.0 to Evening.now(), settings.settings.value.let { it.bodyWeightKg to it.bodyWeightAt })
+    }
+
+    @Test
+    fun `deleting the only check leaves its weight until there's any other`() = runTest {
+        body.add(BodyMeasurement(1, on(28), weightKg = 90.0))
+
+        body.delete(1)
+
+        assertEquals(90.0 to Instant.EPOCH, settings.settings.value.let { it.bodyWeightKg to it.bodyWeightAt })
     }
 
     @Test
