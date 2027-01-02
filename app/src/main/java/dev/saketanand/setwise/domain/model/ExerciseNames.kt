@@ -75,8 +75,10 @@ object ExerciseNames {
         val exact = USUAL_VARIANTS[typedWords.sorted()]
         val usual = exact ?: USUAL_VARIANTS[core] ?: return null
         library.firstOrNull { it.name == usual }?.let { exercise -> return exercise.takeIf { exact != null || it.isDoneWith(gear) } }
-        // Not among these (someone's own exercises): the one they do with other equipment.
-        return library.singleOrNull { gear.isEmpty() && withoutEquipment(it.name) == withoutEquipment(usual) }
+        // Not among these (someone's own exercises): the one they do with other equipment. Not for a
+        // pec deck, which is a machine already.
+        if (gear.isNotEmpty() || "deck" in typedWords) return null
+        return library.singleOrNull { withoutEquipment(it.name) == withoutEquipment(usual) }
     }
 
     /**
@@ -155,6 +157,7 @@ object ExerciseNames {
         "pushups" to "push up", "pullups" to "pull up", "chinups" to "chin up", "situps" to "sit up",
         "skullcrusher" to "skull crusher", "skullcrushers" to "skull crusher",
         "pulldown" to "pull down", "pushdown" to "push down",
+        "pulldowns" to "pull down", "pushdowns" to "push down",
     )
 
     private val SYNONYMS = mapOf(
@@ -163,6 +166,7 @@ object ExerciseNames {
         "presses" to "press", "curls" to "curl", "raises" to "raise", "rows" to "row",
         "squats" to "squat", "lunges" to "lunge", "flyes" to "fly", "flys" to "fly",
         "extensions" to "extension", "deadlifts" to "deadlift", "ups" to "up",
+        "dips" to "dip", "kickbacks" to "kickback", "crunches" to "crunch", "shrugs" to "shrug", "thrusts" to "thrust",
     )
 
     /** The library's usual variant of a name said without one (the names it had before it named variants). */
@@ -236,6 +240,7 @@ object ExerciseNames {
 private val SHORT_NAMES = listOf(
     "Bench" to "Bench Press (Barbell)",
     "Flat Bench" to "Bench Press (Barbell)",
+    "Bench Press" to "Bench Press (Barbell)",
     "Dumbbell Press" to "Bench Press (Dumbbell)",
     "Incline Press" to "Incline Bench Press (Barbell)",
     "Squat" to "Back Squat (Barbell)",
@@ -248,6 +253,7 @@ private val SHORT_NAMES = listOf(
     "Dumbbell Row" to "Single-arm Row (Dumbbell)",
     "One-arm Row" to "Single-arm Row (Dumbbell)",
     "Pulldown" to "Lat Pulldown (Wide Grip)",
+    "Rope Pulldown" to "Straight-arm Pulldown (Rope)",
     "Hyperextension" to "Back Extension",
     "Hyperextensions" to "Back Extension",
     "Dip" to "Chest Dip",

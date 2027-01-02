@@ -93,6 +93,8 @@ class LibraryMatchingTest {
             "Dumbbell Row" to "Single-arm Row (Dumbbell)",
             "one arm row" to "Single-arm Row (Dumbbell)",
             "pulldown" to "Lat Pulldown (Wide Grip)",
+            "rope pulldown" to "Straight-arm Pulldown (Rope)",
+            "bench press" to "Bench Press (Barbell)",
             "hyperextension" to "Back Extension",
             "hyperextensions" to "Back Extension",
             "dips" to "Chest Dip",
@@ -115,6 +117,7 @@ class LibraryMatchingTest {
             "upright row" to "Upright Row (Barbell)",
             "nordic curl" to "Nordic Hamstring Curl",
             "smith machine squat" to "Squat (Smith Machine)",
+            "smith machine calf raise" to "Standing Calf Raise (Smith Machine)",
             "seated calf raise" to "Seated Calf Raise (Machine)",
             "Row (Band)" to null,
         )
@@ -212,6 +215,21 @@ class LibraryMatchingTest {
         assertEquals("Bench Press (Barbell)", said.target.exercise.name)
     }
 
+    /** New exercise looks a name up as it's typed, without putting misheard words right first. */
+    @Test
+    fun `short names in the plural`() = runTest {
+        val expected = mapOf(
+            "dips" to "Chest Dip",
+            "pulldowns" to "Lat Pulldown (Wide Grip)",
+            "pushdowns" to "Triceps Pushdown (Cable - Straight Bar)",
+            "kickbacks" to "Triceps Kickback (Dumbbell)",
+            "crunches" to "Crunch",
+            "barbell shrugs" to "Shrug (Barbell)",
+            "barbell hip thrusts" to "Hip Thrust (Barbell)",
+        )
+        assertEquals(expected, expected.mapValues { (typed, _) -> assistant.findMatch(typed, library)?.name })
+    }
+
     @Test
     fun `a full name is that exercise, whatever they've done`() = runTest {
         val wrong = library.flatMap { exercise ->
@@ -238,6 +256,11 @@ class LibraryMatchingTest {
         assertEquals("Lat Pulldown (Close Grip)", matched("lat pulldown", today = listOf("Lat Pulldown (Close Grip)")))
         // But an exercise's own name isn't another one that merely has its words.
         assertEquals("Chest Fly (Dumbbell)", matched("chest fly", today = emptyList(), earlier = listOf("Incline Chest Fly (Cable)")))
+        assertEquals("Bench Press (Barbell)", matched("bench press", today = listOf("Incline Bench Press (Barbell)")))
+        assertEquals("Bench Press (Dumbbell)", matched("bench press", today = listOf("Bench Press (Dumbbell)")))
+        // A pec deck is a machine, so it isn't the fly they do with something else.
+        assertEquals("Chest Fly (Machine)", matched("pec deck", today = listOf("Chest Fly (Dumbbell)")))
+        assertEquals("Rear Delt Fly (Machine)", matched("reverse pec deck", today = emptyList(), earlier = listOf("Rear Delt Fly (Cable)")))
         // Nor is the barbell one the EZ bar's.
         assertEquals("Preacher Curl (EZ Bar)", matched("ez preacher curl", today = listOf("Preacher Curl (Barbell)")))
         // Someone's own exercise with the library's name: theirs.
