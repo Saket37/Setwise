@@ -44,6 +44,44 @@ class QuickLogParserTest {
     }
 
     @Test
+    fun `a weight in kg before or after its sets`() {
+        val three = kg(60.0, 8, 3)
+        listOf(
+            "bench 60kg 3x8", "bench 60kg - 3x8", "bench at 60kg 3x8", "bench 60kg 3 x 8 reps", "bench 60kg 3 sets of 8", "bench 60kg 3 sets 8 reps",
+            "bench 60kg for 3 sets of 8", "bench 60kg for 3x8", "bench 60kg x 8 x 3", "bench 60kg x 8 reps x 3 sets", "bench 60kg 8 reps x 3", "bench 60 for 8 reps x 3",
+            "bench 3x8 60kg", "bench 3x8x60kg", "bench 3x8x60", "bench 3 x 60kg x 8", "bench 3 sets of 8 60kg", "bench 3 sets of 8 reps 60kg", "bench 3 sets 8 reps 60kg",
+            "bench 3 sets 8 reps at 60", "bench 8 reps 60kg x 3", "bench sixty kilos three sets of eight", "bench 60 kilos 3 by 8",
+        ).forEach { check(it, "bench", three) }
+        listOf("bench 60kg x 8", "bench 60 kg x 8", "bench 60kgx8", "bench 60kg 8", "bench 8x60kg", "bench 8 reps 60kg", "bench sixty kilos by eight")
+            .forEach { check(it, "bench", kg(60.0, 8)) }
+        check("bench 102,5 kg x 5", "bench", kg(102.5, 5))
+        check("pull ups +10kg 3x8", "pull ups", kg(10.0, 8, 3))
+        check("plank 10kg 3x60s", "plank", List(3) { SetFact(10.0, null, 60) })
+    }
+
+    @Test
+    fun `each set keeps its own weight`() {
+        val two = kg(60.0, 8, 3) + kg(80.0, 5, 3)
+        listOf(
+            "bench 60kg 3x8, 80kg 3x5", "bench 3x8 60kg, 3x5 80kg", "bench 3x8 60kg 3x5 80kg", "bench 60kg 3x8, 3x5 80kg", "bench 3x8 at 60, 80kg 3x5",
+            "bench 60kg 3 sets of 8 then 80kg 3 sets of 5",
+        ).forEach { check(it, "bench", two) }
+        val each = kg(60.0, 8) + kg(65.0, 6)
+        listOf("bench 60kg x 8, 65kg x 6", "bench 60kg 8, 65kg 6", "bench 60kg 8 reps, 65kg 6 reps", "bench 8 reps 60kg, 6 reps 65kg", "bench 8x60kg, 6x65kg")
+            .forEach { check(it, "bench", each) }
+        check("bench 60kg 8,8,7, 50kg 12, 10", "bench", kg(60.0, 8, 2) + kg(60.0, 7) + kg(50.0, 12) + kg(50.0, 10))
+        check("bench 60kg x 8 x 8 x 7", "bench", kg(60.0, 8, 2) + kg(60.0, 7))
+        check("bench 60kg x8 x8 x7", "bench", kg(60.0, 8, 2) + kg(60.0, 7))
+        check("bench 60kg 8 reps, 65kg x 6", "bench", kg(60.0, 8) + kg(65.0, 6))
+        check("bench 60kg x 8, 50kg 3x10", "bench", kg(60.0, 8) + kg(50.0, 10, 3))
+        check("bench 3x8, 60kg x 8", "bench", reps(8, 8, 8) + kg(60.0, 8))
+        check("deadlift 140x5x3, 60kg 3x8", "deadlift", kg(140.0, 5, 3) + kg(60.0, 8, 3))
+        check("bench 60kg 3x8 last one 55kg", "bench", kg(60.0, 8, 2) + kg(55.0, 8))
+        check("pull ups 12 reps x 3", "pull ups", reps(12, 12, 12))
+        check("plank 3 sets 45 sec", "plank", secs(45, 3))
+    }
+
+    @Test
     fun `bodyweight reps and timed holds`() {
         check("pullups 3x10", "pullups", reps(10, 10, 10))
         check("dips x12 x12 x10", "dips", reps(12, 12, 10))
@@ -159,7 +197,18 @@ class QuickLogParserTest {
     }
 
     @Test
+    fun `a hundred is a number wherever it's said`() {
+        check("bench three sets of five at a hundred", "bench", kg(100.0, 5, 3))
+        check("squat 3x5 at a hundred and ten", "squat", kg(110.0, 5, 3))
+        check("squat a hundred for five, a hundred and two point five for three", "squat", kg(100.0, 5) + kg(102.5, 3))
+        check("deadlift a hundred kilos for five", "deadlift", kg(100.0, 5))
+        assertEquals("bench 3x5 at 100, last one 95 for 3", QuickLogParser.withDigits("bench 3x5 at a hundred, last one ninety five for three"))
+    }
+
+    @Test
     fun `number words that aren't counts stay words`() {
+        assertEquals("a hundred pushups challenge", QuickLogParser.withDigits("a hundred pushups challenge"))
+        assertEquals("a one arm row 3x10", QuickLogParser.withDigits("a one arm row 3x10"))
         assertEquals("one arm dumbbell row 3 x 10", QuickLogParser.withDigits("One arm dumbbell row three x ten"))
         assertEquals("ohp 40 for 6, last one 37.5 for 8", QuickLogParser.withDigits("ohp forty for six, last one thirty seven and a half for eight"))
     }

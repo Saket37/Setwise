@@ -39,9 +39,9 @@ data class QuickLogParse(
  */
 object QuickLogParser {
 
-    /** "5 5 4" → [5, 5, 4]; null if any isn't a believable rep count. */
+    /** "5 5 4" or "x 5 x 5 x 4" → [5, 5, 4]; null if any isn't a believable rep count. */
     private fun repsList(text: String): List<Int>? =
-        text.trim().split(" ").map { it.toInt() }.takeIf { reps -> reps.all { it in 1..MAX_REPS } }
+        text.trim().split(" ").filter { it.toIntOrNull() != null }.map { it.toInt() }.takeIf { reps -> reps.all { it in 1..MAX_REPS } }
 
     // One ordered pass of patterns (the order decides which reading wins); splitting it would scatter that order.
     @Suppress("LongMethod", "CyclomaticComplexMethod")
@@ -86,20 +86,31 @@ object QuickLogParser {
         cardio(INCLINE) { cardio.copy(inclinePct = num(it, 1)) }
         cardio(LEVEL) { cardio.copy(level = int(it, 1)) }
         // Sets: the forms with the most numbers first.
-        take(SETS_OF) { m ->
-            val reps = int(m, 2)
-            val seconds = if (m.groups[3] != null) reps else null
-            sets(m, int(m, 1) ?: 0, num(m, 4), if (seconds != null) null else reps, seconds)
+        take(SETS_X_REPS_X_KG) { sets(it, int(it, 1) ?: 0, num(it, 3), int(it, 2), null) }
+        take(SETS_X_KG_X_REPS) { sets(it, int(it, 1) ?: 0, num(it, 2), int(it, 3), null) }
+        take(REPS_X_KG) { sets(it, 1, num(it, 2), int(it, 1), null) }
+        // "60kg 3x8, 80kg 3x5" or "3x8 60kg, 3x5 80kg": how the line starts says which sets a weight goes with.
+        val kgFirst = (KG.find(rest)?.range?.first ?: rest.length) < (COUNTED.find(rest)?.range?.first ?: rest.length)
+        fun group(m: MatchResult, weight: Double?, at: Int): Boolean {
+            val seconds = m.groups[at + 2]?.value == "s"
+            return sets(m, int(m, at) ?: 0, weight, int(m, at + 1).takeUnless { seconds }, int(m, at + 1).takeIf { seconds })
         }
-        // "40 for 6 x 3" before the plain "a x b" forms read "6 x 3" as sets × reps.
-        // "100kg 5,5,5", "80 kg x 8, 8, 7", "22kg - 10, 9, 8": one weight, then each set's reps.
-        take(WEIGHT_THEN_REPS) { m -> repsList(m.groupValues[2])?.also { found += Read(m.range.first, m.value, it.map { r -> SetFact(num(m, 1), r, null) }) } != null }
+        if (!kgFirst) take(REPS_KG_X_SETS) { sets(it, int(it, 3) ?: 0, num(it, 2), int(it, 1), null) }
+        val kgThenSets = { take(KG_THEN_SETS) { group(it, num(it, 1), at = 2) } }
+        val setsThenWeight = { take(SETS_THEN_WEIGHT) { group(it, num(it, 4) ?: num(it, 5), at = 1) } }
+        (if (kgFirst) listOf(kgThenSets, setsThenWeight) else listOf(setsThenWeight, kgThenSets)).forEach { it() }
+        take(SETS_OF) { group(it, null, at = 1) }
+        // "40 for 6 x 3" before the plain "a x b" forms read "6 x 3" as sets × reps. But "60 for 3x8" is 3 sets.
         take(WEIGHT_FOR_REPS) { m ->
-            val count = int(m, 3) ?: int(m, 4) ?: int(m, 5) ?: if (m.groups[6] != null) 2 else 1
-            sets(m, count, num(m, 1), int(m, 2), null)
+            val reps = int(m, 2) ?: 0
+            val times = int(m, 3)
+            val count = times ?: int(m, 4) ?: int(m, 5) ?: if (m.groups[6] != null) 2 else 1
+            if (times != null && reps < times) sets(m, reps, num(m, 1), times, null) else sets(m, count, num(m, 1), reps, null)
         }
         take(WEIGHT_X_REPS_X_SETS) { sets(it, int(it, 3) ?: 0, num(it, 1), int(it, 2), null) }
-        take(SETS_X_REPS_AT_WEIGHT) { sets(it, int(it, 1) ?: 0, num(it, 3), int(it, 2), null) }
+        take(SETS_X_REPS_X_WEIGHT) { sets(it, int(it, 1) ?: 0, num(it, 3), int(it, 2), null) } // the 60 of "3x8x60" is no count
+        // "100kg 5,5,5", "80 kg x 8, 8, 7", "22kg - 10, 9, 8": one weight, then each set's reps.
+        take(KG_THEN_REPS) { m -> repsList(m.groupValues[2])?.also { found += Read(m.range.first, m.value, it.map { r -> SetFact(num(m, 1), r, null) }) } != null }
         take(SETS_X_SECONDS) { sets(it, int(it, 1) ?: 0, null, null, int(it, 2)) }
         take(WEIGHT_X_REPS) { m ->
             val first = num(m, 1) ?: 0.0
@@ -108,17 +119,22 @@ object QuickLogParser {
             else sets(m, first.toInt(), null, int(m, 3), null)
         }
         take(REPS_AT_WEIGHT) { sets(it, 1, num(it, 2), int(it, 1), null) }
-        take(WEIGHT_KG_REPS) { sets(it, int(it, 3) ?: 1, num(it, 1), int(it, 2), null) }
-        take(SECONDS_X_SETS) { sets(it, int(it, 2) ?: 0, null, null, int(it, 1)) } // before "x3" is 3 reps
+        val kgThenReps = { take(KG_REPS) { sets(it, int(it, 3) ?: int(it, 4) ?: 1, num(it, 1), int(it, 2), null) } }
+        val repsThenKg = { take(REPS_KG) { sets(it, 1, num(it, 2), int(it, 1), null) } }
+        (if (kgFirst) listOf(kgThenReps, repsThenKg) else listOf(repsThenKg, kgThenReps)).forEach { it() }
+        take(KG_REPS_ALONE) { sets(it, 1, num(it, 1), int(it, 2), null) }
+        // Before "x3" is 3 reps.
+        take(REPS_X_SETS) { sets(it, int(it, 2) ?: 0, null, int(it, 1), null) }
+        take(SECONDS_X_SETS) { sets(it, int(it, 2) ?: 0, null, null, int(it, 1)) }
         take(X_REPS) { sets(it, 1, null, int(it, 1), null) }
         // "45 seconds, three times", "20 reps twice".
         take(SECONDS) { sets(it, int(it, 2) ?: if (it.groups[3] != null) 2 else 1, null, null, int(it, 1)) }
-        take(REPS_KG) { sets(it, 1, num(it, 2), int(it, 1), null) }
         take(REPS) { sets(it, int(it, 2) ?: if (it.groups[3] != null) 2 else 1, null, int(it, 1), null) }
         // "last one at 37.5": a weight alone only changes the final set.
-        take(WEIGHT_ONLY) { m -> lastSetAt?.let { m.range.first > it } == true && sets(m, 1, num(m, 1), null, null) }
+        take(WEIGHT_ONLY) { m -> lastSetAt?.let { m.range.first > it } == true && sets(m, 1, num(m, 1) ?: num(m, 2), null, null) }
 
-        val words = WORDS.findAll(rest).map { Read(it.range.first, it.value, Unit) }.filter { it.text !in FILLER }.toList()
+        val words = WORDS.findAll(rest).map { Read(it.range.first, it.value, Unit) }
+            .filter { it.text !in FILLER && it.text.any(Char::isLetterOrDigit) }.toList()
         // The exercise: the words before the first thing read (or all words if nothing was).
         val firstRead = (found.map { it.at } + cardioRead.map { it.at } + listOfNotNull(sameAt)).minOrNull()
         val (leading, after) = words.partition { firstRead == null || it.at < firstRead }
@@ -227,7 +243,8 @@ object QuickLogParser {
 
     /** The number spelled out from words[start] ("sixty five", "a hundred and ten") and where it ends. */
     private fun numberAt(words: List<String>, start: Int): Pair<Int, Int>? {
-        var i = start
+        // "a hundred" is 100, its "a" included: after "at a", it isn't next to a word about numbers.
+        var i = if (words[start] == "a" && words.getOrNull(start + 1)?.startsWith("hundred") == true) start + 1 else start
         fun word() = words.getOrNull(i)?.trimEnd(',', ';', '.')
         fun belowHundred(): Int? {
             val tens = TENS[word()]
@@ -255,6 +272,8 @@ object QuickLogParser {
         var t = withDigits(text)
             .replace('×', 'x')
             .replace("@", " at ")
+            .replace(Regex("(?<!\\w)\\+(?=\\d)"), "") // "+10kg"
+            .replace(Regex("(?<=\\d| )(kgs?|kilos?)(?:x| by )(?=\\d)"), "$1 x ")
             // 37,5 → 37.5; but "5,5,5" is a list of reps, not a decimal.
             .replace(DECIMAL_COMMA, "$1.$2")
             .replace(Regex("[,;:]|\\.(?!\\d)|(?<=\\s)[-–](?=\\s)"), " ")
@@ -280,6 +299,8 @@ object QuickLogParser {
             .replace(Regex("\\b(seconds?|secs?)\\b"), "s")
             .replace(Regex("\\b(minutes?|mins?)\\b"), "min")
             .replace(Regex("\\breps?\\b"), "rep")
+            .replace(Regex("(\\d sets?) (?=\\d+ (?:rep|s)\\b)"), "$1 of ") // "3 sets 8 reps"
+            .replace(Regex("\\bkg xr (?=\\d)"), "kg x ") // the x of "60kg x 8" isn't a lone one
             .replace(Regex("\\b(?:last|final) (?:one|set)\\b"), "lastset")
             .replace(Regex("\\s+"), " ")
             .trim()
@@ -302,22 +323,36 @@ object QuickLogParser {
     private val MINUTES = r("(?:time (?:of )?)?$N ?min(?: (?:and )?$I s)?")
     private val INCLINE = r("(?:incline (?:of |at )?)?$N ?%(?: incline)?")
     private val LEVEL = r("(?:level|lvl) $I")
-    private val SETS_OF = r("$I (?:more )?sets? of $I( s)?(?: rep)?(?: (?:at|with) $N(?: kg)?)?")
-    private val WEIGHT_X_REPS_X_SETS = r("$N(?: kg)? x $I x $I")
-    private val SETS_X_REPS_AT_WEIGHT = r("$I x $I(?: rep)? (?:at|with) $N(?: kg)?")
+
+    /** Sets × reps, or seconds: "3 x 8", "3 sets of 8 rep", "3 x 45 s". The "5 x 3" of "140 x 5 x 3" isn't. */
+    private const val GROUP = "$I (?:x|(?:more )?sets? of) $I(?: (rep|s))?"
+    private const val NEW_GROUP = "(?<!x )(?<!for )$GROUP"
+    private val KG = r("$N kg")
+    private val COUNTED = r("$I (?:x|rep|sets?)")
+    private val KG_THEN_SETS = r("(?:(?:at|with) )?$N kg (?:for (?=\\d+ (?:more )?sets? ))?$GROUP(?! kg )")
+    private val SETS_THEN_WEIGHT = r("$NEW_GROUP (?:(?:(?:at|with) )?$N kg(?! x )|(?:at|with) $N)")
+    private val SETS_X_REPS_X_KG = r("$I x $I x $N kg")
+    private val SETS_X_KG_X_REPS = r("$I x $N kg x $I")
+    private val REPS_X_KG = r("$I x $N kg(?! x )")
+    private val SETS_OF = r(NEW_GROUP.replace("x|", ""))
+    private val WEIGHT_X_REPS_X_SETS = r("(?<!x )$N(?: kg)? x $I(?: rep)? xr? $I(?: sets?)?(?! (?:kg|xr?|rep|s) )")
+    private val SETS_X_REPS_X_WEIGHT = r("(?<!x )$I x $I x $N")
     private val SETS_X_SECONDS = r("$I x $I s")
     private val WEIGHT_X_REPS = r("$N( kg)? x $I(?: rep)?")
-    private val WEIGHT_FOR_REPS = r("$N(?: kg)? for $I(?: rep)?(?: (?:x $I|for $I sets?|$I times|(twice)))?")
+    private val WEIGHT_FOR_REPS = r("$N(?: kg)? for $I(?: rep)?(?: (?:xr? $I(?: sets?)?|for $I sets?|$I times|(twice)))?")
     private val REPS_AT_WEIGHT = r("$I rep (?:at|with) $N(?: kg)?")
+    private val KG_REPS = r("$N kg $I rep(?: (?:(?:xr )?$I sets?|xr $I))?")
     private val REPS_KG = r("$I rep $N kg")
+    private val REPS_KG_X_SETS = r("$I rep $N kg x $I(?: sets?)?")
+    private val KG_REPS_ALONE = r("$N kg $I(?= (?:$|[\\d.]+ kg ))")
+    private val REPS_X_SETS = r("$I rep xr $I(?: sets?)?(?! (?:rep|kg|s) )")
     private val LEADING_COUNT = r("$I sets?(?: of)?(?= [a-z])")
-    private val WEIGHT_KG_REPS = r("$N kg $I rep(?: $I sets?)?")
-    private val WEIGHT_THEN_REPS = r("$N kg(?: xr?)?((?: \\d{1,3}){2,})")
+    private val KG_THEN_REPS = r("$N kg(?: xr?)?((?:(?: xr)? \\d{1,3}(?! (?:kg|x|rep|s|sets?) )){2,}|(?: x \\d{1,3}){3,})")
     private val SECONDS_X_SETS = r("$I s xr $I(?! s )")
     private val X_REPS = r("xr $I")
     private val SECONDS = r("$I s(?: (?:$I times|(twice)))?")
     private val REPS = r("$I rep(?: (?:$I times|(twice)))?")
-    private val WEIGHT_ONLY = r("(?:at|with) $N(?: kg)?")
+    private val WEIGHT_ONLY = r("(?:(?:at|with) $N(?: kg)?|$N kg)")
 
     private val FILLER = setOf(
         "and", "then", "set", "sets", "rep", "kg", "x", "at", "for", "of", "with", "the", "a", "in", "did", "i", "my",
