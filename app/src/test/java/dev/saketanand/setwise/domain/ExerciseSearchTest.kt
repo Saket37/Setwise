@@ -41,6 +41,8 @@ class ExerciseSearchTest {
         assertEquals("Chin-up", found("chin-up").first()) // not the "chin" in Machine
         assertTrue("V-Bar" in found("v-bar").first())
         assertEquals("Hip Thrust (Barbell)", found("hip thrust").first())
+        // A plural is the same search, and its "s" isn't the one of Smith Machine.
+        for (one in listOf("squat", "deadlift", "shrug", "hip thrust", "leg extension", "calf raise", "row")) assertEquals(found(one), found(one + "s"))
         // A letter or two aren't looked for inside words: no squat for the "t".
         assertTrue(found("t-bar").none { "Squat" in it })
         // All of them together, or none: as they were.
@@ -68,6 +70,7 @@ class ExerciseSearchTest {
         finds("rdl", "RDL")
         finds("pull up", "Weighted Pullup")
         finds("extension", "Hyperextension") // inside a longer word
+        finds("臥推", "槓鈴臥推") // names without spaces
     }
 
     @Test
